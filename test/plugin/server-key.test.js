@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { SERVER_KEY, TOOL_PREFIX, OUTPUT } = require('../../scripts/plugin/generate-session-start.js');
+const SERVER_KEY = 'spreadsheets';
 
 const PLUGIN_DIR = path.join(__dirname, '..', '..', 'claude-code-plugin');
 const mcp = JSON.parse(fs.readFileSync(path.join(PLUGIN_DIR, '.mcp.json'), 'utf8'));
@@ -12,19 +12,13 @@ const OLD_PREFIX = 'mcp__plugin_xlsx-for-ai_xlsx-for-ai__';
 
 const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
 
-test('.mcp.json declares exactly one server and its key is the one the generator uses', () => {
+test('.mcp.json declares exactly one server and its key is the one the skill names', () => {
   assert.deepEqual(Object.keys(mcp.mcpServers), [SERVER_KEY]);
   assert.equal(SERVER_KEY, 'spreadsheets');
 });
 
 test('the server key is valid inside a tool-name segment', () => {
   assert.match(SERVER_KEY, /^[A-Za-z0-9_-]+$/);
-});
-
-test('the generated session-start text uses the prefix built from the server key', () => {
-  const text = fs.readFileSync(OUTPUT, 'utf8');
-  assert.equal(TOOL_PREFIX, `mcp__plugin_xlsx-for-ai_${SERVER_KEY}__`);
-  assert.ok(text.includes(`${TOOL_PREFIX}<name>`));
 });
 
 test('the server URL is unchanged', () => {

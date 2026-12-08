@@ -19,12 +19,9 @@ This needs Claude Code 2.1.292 or later. On older versions, run `claude plugin m
 
 Then:
 
-1. Restart Claude Code (quit it and start it again), so it loads the plugin. The xlsx-for-ai tools are there at once.
-2. Ask Claude about a spreadsheet.
-3. The first time, Claude shows you a sign-in link and a code. Open the link, check that it shows the same code, and sign in with Google or an email link.
-4. Ask again. It works now, with no restart, and you stay signed in after later restarts (a sign-in unused for 30 days ends, and the next call shows a new link).
-
-The plugin makes a random install id the first time it starts and keeps it in its own data folder (`~/.claude/plugins/data/`), readable only by you. It sends the id with each request so the server knows this install once you have signed in. Uninstalling the plugin removes it.
+1. Restart Claude Code (quit it and start it again), so it loads the plugin.
+2. In Claude Code, run `/mcp`, pick the `spreadsheets` server and choose to sign in. Open the link, check that it shows the same code, and sign in with Google or an email link.
+3. Ask Claude about a spreadsheet. The xlsx-for-ai tools are listed after you sign in, not before. You stay signed in after later restarts (a sign-in unused for 30 days ends, and you sign in again the same way).
 
 ## Where your files go
 
@@ -32,10 +29,8 @@ Your spreadsheet files are sent over HTTPS to our hosted server at `https://api.
 
 ## What the plugin contains
 
-- `.mcp.json`: one remote MCP server, `spreadsheets`, at `https://api.xlsx-for-ai.dev/mcp`. It sends one fixed header, `x-xfa-toolset: all`, and the install id header, `x-xfa-install`.
-- `scripts/install-id.sh`: a short shell script Claude Code runs when it connects to the server. It makes the install id once (64 random hex characters), keeps it in the plugin's data folder and prints it as a header. It reads no other file and sends nothing itself.
-- `hooks/hooks.json`: a SessionStart hook that prints `hooks/session-start.txt`, a plain text note telling Claude when to use these tools. It runs no other command and sends nothing.
-- `skills/spreadsheets/SKILL.md`: a skill with the same guidance.
+- `.mcp.json`: one remote MCP server, `spreadsheets`, at `https://api.xlsx-for-ai.dev/mcp`. It sends one fixed header, `x-xfa-toolset: all`. It runs no command.
+- `skills/spreadsheets/SKILL.md`: a skill that says when to use these tools and how to hand a file over.
 
 ## Support
 

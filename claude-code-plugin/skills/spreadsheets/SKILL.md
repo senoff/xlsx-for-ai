@@ -1,12 +1,6 @@
 ---
 name: spreadsheets
 description: Hosted xlsx-for-ai tools for spreadsheet files and links (.xlsx, .xlsm, .xls, .csv, .tsv, a Google Sheet). Use when the answer depends on formula results, totals, errors or whether saved values are current, on differences between versions, or on cleaning, converting or writing back a working workbook. A local conversion keeps only the last saved values, which may be missing or stale; these tools recalculate formulas with a real engine.
-paths:
-  - "**/*.xlsx"
-  - "**/*.xlsm"
-  - "**/*.xls"
-  - "**/*.csv"
-  - "**/*.tsv"
 ---
 
 # Spreadsheets: xlsx-for-ai
@@ -34,11 +28,11 @@ Never base64-encode a workbook into a tool argument and never pass a local file 
 - Privacy: `xlsx_pii_scan`, `xlsx_pii_clean`, `xlsx_redact`, `xlsx_vault_scan`, `xlsx_vault_cure`.
 - Integrity and receipts: `xlsx_receipt`, `xlsx_stamp` and their verify tools.
 
-The full list with one line each is in the session-start text. Every tool that makes a file returns a download link; show it to the user.
+The tools are listed after sign-in. Every tool that makes a file returns a download link; show it to the user.
 
 ## Sign-in
 
-Until the user signs in once, a tool call answers a one-time sign-in link and code instead of a result. Show the user that message as given, with the sign-in link and code. Once they approve in the browser, make the same call again; it works with no restart. If the spreadsheets server (`plugin:xlsx-for-ai:spreadsheets`) is not connected at all, tell the user, and if you read the file locally instead, say so.
+Until the user signs in once, the server shows as needing sign-in and its tools are not listed. Tell the user to run `/mcp`, pick the spreadsheets server and sign in with the link and code shown. Once they approve in the browser, the tools appear with no restart. If the spreadsheets server (`plugin:xlsx-for-ai:spreadsheets`) is not connected at all, tell the user, and if you read the file locally instead, say so.
 
 ## Limits
 
