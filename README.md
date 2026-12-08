@@ -569,12 +569,11 @@ Version 0.1.1 renamed the server key in the plugin's `.mcp.json` from `xlsx-for-
 
 What it does:
 
-- Prints a short text at session start (startup, resume, clear and compact) that says when the xlsx-for-ai tools help, why, how to hand a file over from Claude Code, and every tool by name.
 - Sends Shopify export files (products, inventory, collections, redirects, metafields) to the `shopify_*` tools, which build a file ready to import into Shopify (plus Google, Amazon, eBay and UPS feed files). They work on the file you give them and hand a file back; you import the result yourself.
-- Adds a `spreadsheets` skill that applies when spreadsheet files are in play.
+- Adds a `spreadsheets` skill that says when to use these tools and how to hand a file over.
 - Connects Claude Code to the hosted server.
 
-What it does not do: it ships no engine. No calculation, parsing or conversion code of ours runs on your machine; the only thing that runs locally is `cat` printing the session-start text file. Files you give the tools are sent to the hosted service (a link, or a one-time upload). The plugin lives in `claude-code-plugin/`; the session-start text is generated from `claude-code-plugin/tool-manifest.json` by `scripts/plugin/generate-session-start.js`, and a test fails if they disagree. On Windows the hook works in Git Bash or PowerShell (`cat` is available in both).
+What it does not do: it ships no engine and runs no command or script on your machine. No calculation, parsing or conversion code of ours runs locally. Files you give the tools are sent to the hosted service (a link, or a one-time upload). The plugin lives in `claude-code-plugin/`. The tools are listed after you sign in, not before.
 
 ---
 
