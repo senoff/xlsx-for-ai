@@ -1162,37 +1162,28 @@ async function startOldMcp(dir, env, csv) {
 // Plugin text and the limits line
 // ---------------------------------------------------------------------------
 
-test('plugin text: the SKILL and the session-start text name the server exactly as it is registered', () => {
+test('plugin text: the SKILL names the server exactly as it is registered', () => {
   const mcp = JSON.parse(readText('claude-code-plugin', '.mcp.json'));
   const servers = mcp.mcpServers || mcp;
   assert.deepEqual(Object.keys(servers), ['spreadsheets'], 'the registered key');
   assert.equal(SERVER_SHOWN_AS, 'plugin:xlsx-for-ai:spreadsheets');
   const skill = readText('claude-code-plugin', 'skills', 'spreadsheets', 'SKILL.md');
-  const start = readText('claude-code-plugin', 'hooks', 'session-start.txt');
-  for (const [name, text] of [['SKILL.md', skill], ['session-start.txt', start]]) {
-    assert.ok(text.includes(SERVER_SHOWN_AS), `${name} names ${SERVER_SHOWN_AS}`);
-  }
+  assert.ok(skill.includes(SERVER_SHOWN_AS), `SKILL.md names ${SERVER_SHOWN_AS}`);
 });
 
 test('plugin text: the limits line matches the product (xlsx 100MB, xls 100MB, csv 200MB, every plan) and no "free tier" size limit', () => {
   const skill = readText('claude-code-plugin', 'skills', 'spreadsheets', 'SKILL.md');
-  const start = readText('claude-code-plugin', 'hooks', 'session-start.txt');
-  for (const text of [skill, start]) {
-    assert.match(text, /\.xlsx up to 100MB/);
-    assert.match(text, /\.xls up to 100MB/);
-    assert.match(text, /\.csv up to 200MB/);
-    assert.match(text, /same on every plan/);
-    assert.doesNotMatch(text, /20\s?MB/i);
-    assert.doesNotMatch(text, /free tier/i);
-  }
-  const gen = require('node:child_process').spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'plugin', 'generate-session-start.js'), '--check'], { encoding: 'utf8' });
-  assert.equal(gen.status, 0, `session-start.txt is what the generator makes: ${gen.stdout}${gen.stderr}`);
+  assert.match(skill, /\.xlsx up to 100MB/);
+  assert.match(skill, /\.xls up to 100MB/);
+  assert.match(skill, /\.csv up to 200MB/);
+  assert.match(skill, /same on every plan/);
+  assert.doesNotMatch(skill, /20\s?MB/i);
+  assert.doesNotMatch(skill, /free tier/i);
 });
 
 test('plugin text: "20MB on the free tier" and "Free tier" tool wording are gone from the repo (history files and fixtures excepted)', () => {
   const skip = (p) => /CHANGELOG\.md$|mcp-registry-xlsx-for-ai-2026-07-15\.json$|front-door-package\.test\.js$/.test(p);
   const files = [...walkJs(ROOT), path.join(ROOT, 'README.md'), path.join(ROOT, 'server.json'),
-    path.join(ROOT, 'claude-code-plugin', 'hooks', 'session-start.txt'),
     path.join(ROOT, 'claude-code-plugin', 'skills', 'spreadsheets', 'SKILL.md')];
   for (const f of files) {
     if (skip(f)) continue;
@@ -1843,7 +1834,6 @@ test('pricing: README, plugin text, messages and this release\'s changelog entry
   const sources = [
     ['README.md', readme], ['CHANGELOG 4.2.3 entry', entry],
     ['SKILL.md', readText('claude-code-plugin', 'skills', 'spreadsheets', 'SKILL.md')],
-    ['session-start.txt', readText('claude-code-plugin', 'hooks', 'session-start.txt')],
     ['index.js', codeLines(readText('index.js')).join('\n')],
     ['mcp.js', codeLines(readText('mcp.js')).join('\n')],
     ...walkJs(path.join(ROOT, 'lib')).map((f) => [path.relative(ROOT, f), codeLines(fs.readFileSync(f, 'utf8')).join('\n')]),
