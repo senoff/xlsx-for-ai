@@ -70,6 +70,7 @@ test('plugin-directory-lint: frontmatter in every .md has only name and descript
 
 test('plugin-directory-lint: the frontmatter check itself catches a list key and an extra key', () => {
   const o = frontmatterOffences('---\nname: a\ndescription: b\npaths:\n  - "**/*.xlsx"\n---\nbody');
-  assert.equal(o.length, 3);
+  assert.equal(o.length, 2);
+  assert.equal(frontmatterOffences("---\nname: a\nextra: b\n---\n").length, 1);
   assert.deepEqual(frontmatterOffences('---\nname: a\ndescription: b\n---\nbody'), []);
 });
