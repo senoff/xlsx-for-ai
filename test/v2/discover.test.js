@@ -340,6 +340,7 @@ const MALFORMED = {
   'properties not an object': { type: 'object', properties: 'x' },
   'properties null': { type: 'object', properties: null },
   'required a string': { type: 'object', required: 'a' },
+  'required with a non-string': { type: 'object', required: [1] },
 };
 
 function captureStderr(fn) {
