@@ -18,9 +18,14 @@
  *                            catalog           tools answered by /api/v1/tools/list
  *                            distinctKeys      each key issued is different (xfa_stub_key,
  *                                              xfa_stub_key_2, ...) and every one works
+ *                            keylessOpen       a call with no Authorization is answered (200) unless
+ *                                              its tool is in fixtures/keyless-refused.json (401,
+ *                                              with the "Without a key" sentence), as prod does
+ *                            toolDelayMs       pause before answering any tool call
  *                            clientsDelayMsByCall  [ms, ms, ...] pause before answering the
  *                                              1st, 2nd, ... /api/v1/clients call
- *   GET  /__stats          counters, the user codes handed out, the tool bodies received
+ *   GET  /__stats          counters, the user codes handed out, the tool bodies received, and
+ *                          toolRequests: every tool call, answered or not, with its headers
  */
 
 const http = require('node:http');
@@ -42,6 +47,7 @@ function startStub() {
     catalogFetches: 0,
     issuedKeys: [],
     unauthorizedToolCalls: 0,
+    toolRequests: [],
     // POST /__config merges into this (see the list above).
     cfg: {},
   };
@@ -50,7 +56,7 @@ function startStub() {
   const server = http.createServer((req, res) => {
     let body = '';
     req.on('data', (c) => { body += c; });
-    req.on('end', () => {
+    req.on('end', async () => {
       res.setHeader('Content-Type', 'application/json');
       const send = (status, obj, headers) => {
         res.statusCode = status;
@@ -124,6 +130,16 @@ function startStub() {
         return send(404, {});
       }
       if (req.url.startsWith('/api/v1/tools/')) {
+        state.toolRequests.push({ url: req.url, auth: req.headers.authorization || null, agent: req.headers['x-xfa-agent'] || null, headers: req.headers });
+        if (state.cfg.toolDelayMs) await new Promise((r) => setTimeout(r, state.cfg.toolDelayMs));
+        if (!req.headers.authorization && state.cfg.keylessOpen) {
+          const refused = require('../fixtures/keyless-refused.json').includes(req.url.split('/').pop());
+          if (refused) {
+            state.unauthorizedToolCalls += 1;
+            return send(401, { error: { code: 'unauthorized', message: 'Invalid or missing API key. Without a key, a call cannot use a stored file, handle, job or session, send outbound, or use a connected account; send the file in the call itself, or sign in.' } });
+          }
+          return send(200, { content: [{ type: 'text', text: 'STUB KEYLESS RESULT' }] });
+        }
         if (!keyOk(req.headers.authorization)) {
           state.unauthorizedToolCalls += 1;
           return send(401, { error: { code: 'unauthorized', message: 'Invalid or missing API key' } });

@@ -469,24 +469,23 @@ test('B2-7: terminal, a stored key the server rejects: names the exact command `
 // B1-6 / B1-7: sign-in service unreachable inside a host
 // ---------------------------------------------------------------------------
 
-test('B1-6: MCP, sign-in service unreachable: plain "try again in a minute", no terminal, no command', async () => {
-  const cfg = fs.mkdtempSync(path.join(os.tmpdir(), 'xfa-front-door-'));
-  const csv = path.join(cfg, 'sample.csv');
-  fs.writeFileSync(csv, 'a,b\n1,2\n');
-  const env = { ...process.env, XLSX_FOR_AI_API: 'http://127.0.0.1:1', XFA_CONFIG_DIR: cfg, XFA_NO_AUTO_UPDATE: '1' };
-  for (const k of ['CI', 'GITHUB_ACTIONS', 'XLSX_FOR_AI_CI', 'XFA_NONINTERACTIVE']) delete env[k];
-  const mcp = await startMcp(env, csv);
-  try {
-    const r = await mcp.call();
-    const out = textOf(r);
-    assert.equal(r.isError, true);
-    assert.match(out, /the sign-in service did not answer, try again in a minute|sign-in service did not answer\. Please try again in a minute/i);
-    assert.doesNotMatch(out, /terminal/i);
-    assert.doesNotMatch(out, /xlsx-for-ai login/);
-  } finally {
-    mcp.stop();
-    fs.rmSync(cfg, { recursive: true, force: true });
-  }
+// Reason for the change (XLS-12664): a call with no key now goes out first, and the sign-in starts only
+// when the service answers 401. So "the sign-in service is down" is a service that answers the tool call
+// with 401 and then refuses to start a sign-in (503), not a service that cannot be reached at all.
+test('B1-6: MCP, a call that needs a sign-in while the sign-in service is down: plain "try again in a minute", no terminal, no command', async () => {
+  await withStub(async ({ stub, cfg, csv }) => {
+    await post(stub, '/__config', { authFailTimes: 99 });
+    const mcp = await startMcp(baseEnv(stub, cfg), csv);
+    try {
+      const r = await mcp.call();
+      const out = textOf(r);
+      assert.equal(r.isError, true);
+      assert.match(out, /the sign-in service did not answer, try again in a minute|sign-in service did not answer\. Please try again in a minute/i);
+      assert.doesNotMatch(out, /terminal/i);
+      assert.doesNotMatch(out, /xlsx-for-ai login/);
+      assert.equal(stub.state.toolRequests.length, 1, 'the call went out once, with no key');
+    } finally { mcp.stop(); }
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -1402,14 +1401,15 @@ test('B2-8: terminal, CI=true and a key sent but refused: says the key was not a
   }
 });
 
-test('B2-8: MCP, CI=true and a key sent but refused: the same not-accepted sentence in the tool result', async () => {
+// Reason for the change (XLS-12664): a rejected key in XLSX_FOR_AI_KEY now has its own text in the MCP
+// server, the same with or without CI (case D): the setting is named and signing in again is ruled out.
+test('B2-8: MCP, CI=true and a key sent but refused: the XLSX_FOR_AI_KEY setting is named as not accepted', async () => {
   await withStub(async ({ stub, cfg, csv }) => {
     const mcp = await startMcp(baseEnv(stub, cfg, { CI: 'true', XLSX_FOR_AI_KEY: 'xfa_old_key' }), csv);
     try {
       const r = await mcp.call();
       assert.equal(r.isError, true);
-      assert.match(textOf(r), /key this automated run sent was not accepted/);
-      assert.match(textOf(r), /XLSX_FOR_AI_KEY/);
+      assert.match(textOf(r), /the key in the XLSX_FOR_AI_KEY setting was not accepted, so this request was not run/);
       assert.doesNotMatch(textOf(r), /has no key|xfa_old_key/);
     } finally { mcp.stop(); }
   }, { setup: () => {} });
