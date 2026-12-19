@@ -19,7 +19,7 @@ claude plugin install xlsx-for-ai --marketplace senoff/xlsx-for-ai
 Then, once:
 
 1. Restart Claude Code (quit it and start it again), so it loads the plugin.
-2. Ask Claude about a spreadsheet. The first request answers with a sign-in link and a short code: sign in through the link, check the code, approve, then ask again. There is no `/mcp` step.
+2. Ask Claude about a spreadsheet. The plugin needs no sign-in to answer.
 
 In short: restart Claude Code, then ask it about a spreadsheet. Needs Claude Code 2.1.292 or later (`claude update` if yours is older). If you installed before Nov 27, update the plugin with `claude plugin update xlsx-for-ai@xlsx-for-ai` (or in a session: `/plugin`, then Installed, then xlsx-for-ai, then Update now), then start a new session. More on the plugin is under [Claude Code plugin](#claude-code-plugin) below.
 
@@ -561,7 +561,7 @@ claude plugin install xlsx-for-ai --marketplace senoff/xlsx-for-ai
 
 That one command adds the marketplace and installs the plugin. It needs Claude Code 2.1.292 or later; run `claude update` first if yours is older.
 
-Then, once: restart Claude Code (quit it and start it again) and ask Claude about a spreadsheet. The first request answers with a sign-in link and a short code: sign in through the link, then ask again. There is no `/mcp` Authenticate step. The plugin connects to the hosted endpoint `https://api.xlsx-for-ai.dev/mcp` and asks for the full tool list.
+Then, once: restart Claude Code (quit it and start it again) and ask Claude about a spreadsheet. The plugin needs no sign-in to answer. The plugin connects to the hosted endpoint `https://api.xlsx-for-ai.dev/mcp` and asks for the full tool list.
 
 If you installed before Nov 27, update the plugin with `claude plugin update xlsx-for-ai@xlsx-for-ai` (or in a session: `/plugin`, then Installed, then xlsx-for-ai, then Update now), then start a new session. Plugins from a third-party marketplace do not update on their own.
 
@@ -573,7 +573,7 @@ What it does:
 - Adds a `spreadsheets` skill that says when to use these tools and how to hand a file over.
 - Connects Claude Code to the hosted server.
 
-What it does not do: it ships no engine and runs no command or script on your machine. No calculation, parsing or conversion code of ours runs locally. Files you give the tools are sent to the hosted service (a link, or a one-time upload). The plugin lives in `claude-code-plugin/`. The tools are listed after you sign in, not before.
+What it does not do: it ships no engine and runs no command or script on your machine. No calculation, parsing or conversion code of ours runs locally. Files you give the tools are sent to the hosted service (a link, or a one-time upload). The plugin lives in `claude-code-plugin/`.
 
 ---
 

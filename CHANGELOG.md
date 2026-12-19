@@ -14,10 +14,11 @@ The 1.5.x line stays maintained on `main` — existing users keep working withou
 
 ## [4.3.3]
 
-- The tool list shows each tool as the service describes it today. Before, an older copy built into the package could win, which hid the `include` option on `importable_entities` and newer options on `shopify_ups_feed` (XLS-12573).
-- One malformed tool description from the service no longer takes the whole tool list down: that tool falls back to its built-in description, or is left out with a line on stderr.
+- The 27 tools the package takes straight from the service (the `shopify_*`, `csv_check`, `importable_*` and similar tools) now show the inputs the service accepts today. Before, an older built-in copy won, which hid `include` on `importable_entities` and `source` on `shopify_ups_feed` (XLS-12573).
+- A tool entry from the service that fails the MCP SDK's tool check no longer takes the whole tool list down: that tool falls back to its built-in entry, or is left out with a line on stderr.
 - Adds `xlsx_intake_rows` to the built-in tool list (77 tools).
-- Lockfile: cross-spawn 7.1.2, for a critical security advisory (XLS-12253).
+- README: the Claude Code plugin steps say that the plugin needs no sign-in to answer. The npm package still asks for a one-time sign-in.
+- Repo only, not in the package: cross-spawn 7.1.2 in the lockfile, for a critical security advisory (XLS-12253).
 
 ## [4.3.2]
 
