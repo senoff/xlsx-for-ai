@@ -325,6 +325,11 @@ test('XLS-12573: a generated-floor tool whose live entry sends inputSchema null 
 // A live schema is usable only if the MCP SDK's tool-list check accepts it.
 // ---------------------------------------------------------------------------
 
+// DROPPED: an object the SDK's list check would reject; a live-only tool carrying one is
+// left out. The rest are not objects at all: sanitizeForMcp already gives them the
+// permissive { type: 'object' } floor, so a live-only tool stays listed (existing
+// behaviour, pinned by the 'upgrade path' test in mcp-initialize.test.js).
+const NOT_AN_OBJECT = new Set(['null', 'missing', 'array', 'string']);
 const MALFORMED = {
   'empty object': {},
   'null': null,
@@ -360,16 +365,23 @@ for (const [label, bad] of Object.entries(MALFORMED)) {
     assert.ok(lines.some((l) => l.includes('importable_entities')), `one stderr line names the tool; got ${JSON.stringify(lines)}`);
   });
 
-  test(`XLS-12573 F2: malformed live schema (${label}) on a live-only tool leaves it out, names it, and keeps the rest`, () => {
+  test(`XLS-12573 F2: malformed live schema (${label}) on a live-only tool never breaks the list`, () => {
     const { TOOLS } = require('../../mcp.js');
+    const { sanitizeForMcp } = require('../../lib/annotations');
     const live = [
       { name: 'brand_new_tool', category: 'x', ...(bad === undefined ? {} : { inputSchema: bad }) },
       { name: 'csv_check', inputSchema: { type: 'object', properties: {} } },
     ];
     const { value: merged, lines } = captureStderr(() => _internal.mergeTools(live, TOOLS));
-    assert.ok(!merged.some((t) => t.name === 'brand_new_tool'), 'the unusable live-only tool is left out');
     assert.ok(merged.find((t) => t.name === 'csv_check'), 'the other tools are still listed');
-    assert.ok(lines.some((l) => l.includes('brand_new_tool')), `one stderr line names the tool; got ${JSON.stringify(lines)}`);
+    const listed = sanitizeForMcp(merged);
+    for (const t of listed) assert.equal(t.inputSchema.type, 'object', `${t.name}: every listed schema passes the SDK check`);
+    if (NOT_AN_OBJECT.has(label)) {
+      assert.ok(listed.some((t) => t.name === 'brand_new_tool'), 'kept with the permissive floor');
+    } else {
+      assert.ok(!merged.some((t) => t.name === 'brand_new_tool'), 'the unusable live-only tool is left out');
+      assert.ok(lines.some((l) => l.includes('brand_new_tool')), `one stderr line names the tool; got ${JSON.stringify(lines)}`);
+    }
   });
 }
 
