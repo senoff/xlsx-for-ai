@@ -12,6 +12,14 @@ The 1.5.x line stays maintained on `main` — existing users keep working withou
 - Claude Code plugin 0.3.0, built to pass the plugin directory's rules for unverified organizations: the plugin no longer ships a SessionStart hook, the install-id `headersHelper` script, or the `paths` key in the skill's frontmatter. The tools are listed after sign-in (through the normal /mcp sign-in), not before. The 69-tool session-start list and its generator are removed (XLS-12033).
 - Claude Code plugin 0.2.0: the xlsx-for-ai tools appear as soon as Claude Code restarts, before sign-in, and the first tool call answers a sign-in link and code. There is no /mcp step any more. The plugin keeps a random install id in its own data folder (readable by the user only) and sends it as the `x-xfa-install` header through a small `headersHelper` script (XLS-11647).
 
+## [4.3.3]
+
+- The 27 tools the package takes straight from the service (the `shopify_*`, `csv_check`, `importable_*` and similar tools) now show the inputs the service accepts today. Before, an older built-in copy won, which hid `include` on `importable_entities` and `source` on `shopify_ups_feed` (XLS-12573).
+- A tool entry from the service that fails the MCP SDK's tool check no longer takes the whole tool list down: that tool falls back to its built-in entry, or is left out with a line on stderr.
+- Adds `xlsx_intake_rows` to the built-in tool list (77 tools).
+- README: the Claude Code plugin steps say that the plugin needs no sign-in to answer. The npm package still asks for a one-time sign-in.
+- Repo only, not in the package: cross-spawn 7.1.2 in the lockfile, for a critical security advisory (XLS-12253).
+
 ## [4.3.2]
 
 - README: the Claude Code plugin and npm routes now give numbered onboarding steps: restart Claude Code, sign in (in /mcp for the plugin, through the link for the npm package), then ask it about a spreadsheet. The plugin README says its tools stay hidden until sign-in.
