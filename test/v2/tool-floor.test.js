@@ -16,7 +16,8 @@ const assert = require('node:assert');
 
 const { TOOLS } = require('../../mcp.js');
 const { TOOL_ANNOTATIONS, applyAnnotations } = require('../../lib/annotations');
-const { diffFloor, bakedNames } = require('../../scripts/gen-tool-floor.js');
+const gen = require('../../scripts/gen-tool-floor.js');
+const { diffFloor, bakedNames } = gen;
 const {
   GENERATED_FLOOR_TOOLS,
   GENERATED_FLOOR_ANNOTATIONS,
@@ -114,4 +115,37 @@ test('XLS-979 stale control (mutation) — a floor tool dropped from inventory R
   const { drift, staleInFloor } = diffFloor(liveMinusOne, baked);
   assert.equal(drift, true, 'a baked tool no longer live MUST register as drift');
   assert.deepEqual(staleInFloor, [dropped]);
+});
+
+// ---------------------------------------------------------------------------
+// XLS-12573 — the floor's SCHEMAS are drift-guarded too, not only its names.
+// importable_entities' `include` option was missing from the baked copy for
+// weeks while the name check stayed green.
+// ---------------------------------------------------------------------------
+
+test('XLS-12573: the committed floor carries importable_entities include (schema)', () => {
+  const t = GENERATED_FLOOR_TOOLS.find((x) => x.name === 'importable_entities');
+  assert.ok(t, 'importable_entities is in the generated floor');
+  const include = t.inputSchema.properties.include;
+  assert.ok(include, 'floor schema lacks include');
+  assert.deepEqual(include.items.enum, ['schema']);
+});
+
+test('XLS-12573: diffFloorSchemas flags a generated tool whose schema differs from live', () => {
+  assert.equal(typeof gen.diffFloorSchemas, 'function', 'diffFloorSchemas must be exported');
+  const floor = [{ name: 'a', inputSchema: { type: 'object', properties: { x: { type: 'string' } } } }];
+  const live = [{ name: 'a', inputSchema: { type: 'object', properties: { x: { type: 'string' }, y: { type: 'array' } } } }];
+  assert.deepEqual(gen.diffFloorSchemas(live, floor).drifted, ['a']);
+});
+
+test('XLS-12573: diffFloorSchemas ignores key order and tools outside the floor', () => {
+  assert.equal(typeof gen.diffFloorSchemas, 'function', 'diffFloorSchemas must be exported');
+  const floor = [{ name: 'a', inputSchema: { type: 'object', properties: { x: 1, y: 2 } } }];
+  const live = [
+    { name: 'a', inputSchema: { properties: { y: 2, x: 1 }, type: 'object' } },
+    { name: 'hand_authored', inputSchema: { type: 'object', properties: { z: 1 } } },
+  ];
+  const r = gen.diffFloorSchemas(live, floor);
+  assert.deepEqual(r.drifted, []);
+  assert.equal(r.drift, false);
 });

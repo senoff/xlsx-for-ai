@@ -241,3 +241,73 @@ test('resolveCatalog: remote success writes cache and returns source=remote', as
     globalThis.fetch = realFetch;
   }
 });
+
+// ---------------------------------------------------------------------------
+// XLS-12573 — a tool that exists only in the GENERATED floor (not hand-authored
+// in mcp.js) takes the LIVE inputSchema. Its baked copy is just a snapshot of
+// the live one, so letting it win hid importable_entities' `include` option
+// from every connector caller (gap since XLS-12533).
+// ---------------------------------------------------------------------------
+
+const LIVE_INCLUDE = {
+  type: 'array',
+  items: { type: 'string', enum: ['schema'] },
+  description: 'Optional. ["schema"] adds each entity import schema.',
+};
+
+function liveImportableEntities() {
+  return {
+    name: 'importable_entities',
+    category: 'shopify',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        entity: { type: 'string' },
+        include: LIVE_INCLUDE,
+        options: { type: 'object' },
+      },
+    },
+  };
+}
+
+test('XLS-12573: importable_entities in the connector tool list carries the live include option', () => {
+  const { TOOLS } = require('../../mcp.js');
+  const merged = _internal.mergeTools([liveImportableEntities()], TOOLS);
+  const tool = merged.find((t) => t.name === 'importable_entities');
+  assert.ok(tool, 'importable_entities must be in the merged list');
+  assert.deepEqual(tool.inputSchema.properties.include, LIVE_INCLUDE);
+});
+
+test('XLS-12573: a generated-floor tool whose live schema changes shows the new schema, not the baked copy', () => {
+  const { GENERATED_FLOOR_TOOLS } = require('../../generated/tool-floor.generated.js');
+  const real = GENERATED_FLOOR_TOOLS.find((t) => t.name === 'shopify_ups_feed');
+  const baked = [{ ...real, description: 'baked' }];
+  const live = [{
+    name: 'shopify_ups_feed',
+    inputSchema: { type: 'object', properties: { new_arg: { type: 'string' } } },
+  }];
+  const merged = _internal.mergeTools(live, baked);
+  assert.deepEqual(Object.keys(merged[0].inputSchema.properties), ['new_arg']);
+  assert.equal(merged[0].description, 'baked', 'the baked description still fills what live omits');
+});
+
+test('XLS-12573: a hand-authored tool keeps its baked schema when live differs (file_path contract)', () => {
+  const { TOOLS } = require('../../mcp.js');
+  const baked = TOOLS.find((t) => t.name === 'xlsx_read');
+  assert.ok(baked && baked.inputSchema, 'xlsx_read is hand-authored in mcp.js');
+  const live = [{
+    name: 'xlsx_read',
+    inputSchema: { type: 'object', properties: { file_b64: { type: 'string' } }, required: ['file_b64'] },
+  }];
+  const merged = _internal.mergeTools(live, TOOLS);
+  const tool = merged.find((t) => t.name === 'xlsx_read');
+  assert.deepEqual(tool.inputSchema, baked.inputSchema);
+});
+
+test('XLS-12573: a generated-floor tool whose live entry has no inputSchema keeps the baked one', () => {
+  const { TOOLS } = require('../../mcp.js');
+  const merged = _internal.mergeTools([{ name: 'importable_entities', category: 'shopify' }], TOOLS);
+  const tool = merged.find((t) => t.name === 'importable_entities');
+  assert.equal(typeof tool.inputSchema, 'object');
+  assert.ok(tool.inputSchema.properties.entity, 'baked schema fills in when live omits it');
+});
