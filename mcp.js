@@ -15,8 +15,9 @@ const { StdioServerTransport } = require('@modelcontextprotocol/sdk/server/stdio
 const { CallToolRequestSchema, ListToolsRequestSchema } = require('@modelcontextprotocol/sdk/types.js');
 
 const { ensureRegistered, isCiEnvironment } = require('./lib/register');
-const { checkSignIn, signInMessage, offerSignInAfterRejection, failureSentence } = require('./lib/mcp-signin');
-const { callTool, setMcpClientInfo, sunsetSignal } = require('./lib/client');
+const { signInReply, failureSentence } = require('./lib/mcp-signin');
+const { keyState } = require('./lib/config');
+const { callTool, setMcpClientInfo, setCallerName, sunsetSignal } = require('./lib/client');
 const { resolveCatalog }   = require('./lib/discover');
 const { applyAnnotations, sanitizeForMcp } = require('./lib/annotations');
 const { surface4xx, surface5xx, scrubSensitive, surfaceAutomated401 } = require('./lib/inline-4xx');
@@ -1467,7 +1468,7 @@ function friendlyErrorMessage(toolName, err) {
   if (code === 'API_CLIENT_ERROR') {
     // An automated run has no person to sign in: say what it needs (B2-8).
     if (Number(err.status) === 401 && isCiEnvironment()) {
-      return surfaceAutomated401(toolName);
+      return surfaceAutomated401(toolName, err);
     }
     // Shared 4xx surfacer (curated 429/402 first, then the sanitized
     // server message, then a graceful fallback) — see ./lib/inline-4xx.js.
@@ -2180,6 +2181,7 @@ async function main() {
       try { setMcpClientInfo(server.getClientVersion()); } catch (_) { /* non-fatal */ }
     }
     const { name, arguments: args } = request.params;
+    setCallerName('xlsx-for-ai-mcp'); // names the software (not the person) on a request that carries no key
     // Accept any tool the live catalog advertises. dispatchTool has a
     // generic single-file relay path (see end of dispatchTool) that handles
     // any unknown tool name by forwarding {file_b64, options} to the server,
@@ -2193,13 +2195,9 @@ async function main() {
       };
     }
     try {
-      // No stored key: answer with the sign-in link instead of a dead end. A
-      // normal (non-error) result, so the host shows it as the answer rather
-      // than as a failure to apologise for or retry. See lib/mcp-signin.js.
-      const signIn = await checkSignIn();
-      if (signIn) {
-        return { content: [{ type: 'text', text: signInMessage(signIn) }] };
-      }
+      // A damaged saved key stops here: nothing is sent, and the person gets a link (see lib/mcp-signin.js).
+      // With no key at all the call goes out with no key; the service says if the tool needs a sign-in.
+      if (keyState().state === 'damaged') return await signInReply(name, 'damaged');
       const callArgs = args || {};
       const result = await withLinkCopies(callArgs, () => dispatchTool(name, callArgs));
       // Pass API response through verbatim (citation footer + _meta preserved);
@@ -2213,12 +2211,12 @@ async function main() {
           process.stderr.write(`xlsx-for-ai-mcp: ${name} failed (${(err && err.code) || (err && err.name) || 'error'}): ${scrubSensitive(String(err && err.message))}\n`);
         } catch (_) { /* no log sink */ }
       }
-      // The server turned down the stored key (401). Offer a fresh sign-in link
-      // on this same request. The stored key stays until a new one is saved.
+      // A 401, by what THIS request sent (never a second look at the files): a key from the setting, a
+      // saved key, or no key (this tool needs a sign-in). Never followed by a request without the key.
       if (err && err.code === 'API_CLIENT_ERROR' && Number(err.status) === 401) {
         try {
-          const again = await offerSignInAfterRejection();
-          if (again) return { content: [{ type: 'text', text: signInMessage(again) }] };
+          const reply = await signInReply(name, err.keySource);
+          if (reply) return reply;
         } catch (signInErr) {
           err = signInErr;
         }

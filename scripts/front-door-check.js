@@ -30,7 +30,7 @@ const path = require('node:path');
 
 const ROOT = path.join(__dirname, '..');
 const PKG = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-const NEW_PERSON_SENTENCE = 'xlsx-for-ai is free, and it needs a one-time sign-in before it can work on your spreadsheet.';
+const NEW_PERSON_SENTENCE = 'This needs a sign-in. It is free.';
 
 function parseArgs(argv) {
   const o = { mode: 'pre', skipRegistry: false, registryUrl: 'https://registry.npmjs.org/xlsx-for-ai/latest' };
