@@ -2213,9 +2213,9 @@ async function main() {
       }
       // A 401, by what THIS request sent (never a second look at the files): a key from the setting, a
       // saved key, or no key (this tool needs a sign-in). Never followed by a request without the key.
-      if (err && err.code === 'API_CLIENT_ERROR' && Number(err.status) === 401) {
+      if (err && (err.code === 'KEY_DAMAGED' || (err.code === 'API_CLIENT_ERROR' && Number(err.status) === 401))) {
         try {
-          const reply = await signInReply(name, err.keySource);
+          const reply = await signInReply(name, err.code === 'KEY_DAMAGED' ? 'damaged' : err.keySource);
           if (reply) return reply;
         } catch (signInErr) {
           err = signInErr;

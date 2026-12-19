@@ -736,8 +736,14 @@ async function main() {
 
   if (opts.showVersion) { console.log(require('./package.json').version); return; }
   if (opts.telemetryStatus) { console.log(telemetryStatus()); return; }
-  if (opts.enableTelemetry)  { enableTelemetry();  console.log('Telemetry enabled.'); return; }
-  if (opts.disableTelemetry) { disableTelemetry(); console.log('Telemetry disabled.'); return; }
+  const setTelemetry = (change, done) => {
+    try { change(); console.log(done); } catch (e) {
+      if (!e || e.code !== 'CONFIG_DAMAGED') throw e;
+      process.stderr.write(`${e.message}\n`); process.exitCode = 1;
+    }
+  };
+  if (opts.enableTelemetry)  { setTelemetry(enableTelemetry, 'Telemetry enabled.'); return; }
+  if (opts.disableTelemetry) { setTelemetry(disableTelemetry, 'Telemetry disabled.'); return; }
 
   if (!opts.file) {
     process.stderr.write('Usage: xfa <file.xlsx> [--json] [--md] [--sheet <name>] [--evaluate]\n');
