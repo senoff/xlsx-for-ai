@@ -18,10 +18,9 @@ COPY --chown=node:node . .
 # is safe.
 #
 # XLSX_FOR_AI_CI is deliberately NOT set. It marks an automated run, and a person
-# who runs this image is not one: with it set, the image skipped sign-in and every
-# request went out with no key and came back "Invalid or missing API key". Without
-# it, the first tool call answers with a sign-in link and code like any other host.
-# (To keep the sign-in between runs, mount a volume at /home/node/.xlsx-for-ai.)
+# who runs this image is not one: with it set, a tool that needs a sign-in would
+# answer with an error instead of a link and code. No account is needed to get an
+# answer. (To keep a sign-in between runs, mount a volume at /home/node/.xlsx-for-ai.)
 ENV NODE_ENV=production \
     XFA_NO_AUTO_UPDATE=1 \
     XFA_CONFIG_DIR=/home/node/.xlsx-for-ai

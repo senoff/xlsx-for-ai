@@ -112,7 +112,9 @@ test('first call shows the link and code; after approval the next call works wit
     assert.match(text, /oauth\/device\?user_code=STUB-0001/, 'carries the verification link');
     assert.match(text, /STUB-0001/, 'carries the code');
     assert.equal(stub.state.deviceRequests, 1);
-    assert.equal(stub.state.unauthorizedToolCalls, 0, 'no tool call went out without a key');
+    // XLS-12664: the call goes out first, with no key, and the service's 401 starts the link.
+    assert.equal(stub.state.unauthorizedToolCalls, 1, 'one call went out with no key, and was refused');
+    assert.match(text, /^This needs a sign-in\. It is free\./);
 
     await approve();
     assert.ok(
@@ -176,7 +178,10 @@ test('an unreachable sign-in service gives a plain error result, not a hang or c
   const cfg = fs.mkdtempSync(path.join(os.tmpdir(), 'xfa-signin-cfg-'));
   const csv = path.join(cfg, 'sample.csv');
   fs.writeFileSync(csv, 'a,b\n1,2\n');
-  const env = { ...process.env, XLSX_FOR_AI_API: 'http://127.0.0.1:1', XFA_CONFIG_DIR: cfg, XFA_NO_AUTO_UPDATE: '1' };
+  // XLS-12664: the call goes out first, so the service must answer it (401) and then fail to start a sign-in.
+  const stub = await startStub();
+  await fetch(stub.base + '/__config', { method: 'POST', body: JSON.stringify({ authFailTimes: 99 }) });
+  const env = { ...process.env, XLSX_FOR_AI_API: stub.base, XFA_CONFIG_DIR: cfg, XFA_NO_AUTO_UPDATE: '1' };
   delete env.CI; delete env.GITHUB_ACTIONS; delete env.XLSX_FOR_AI_CI;
   const child = spawn(process.execPath, [MCP_PATH], { env, stdio: ['pipe', 'pipe', 'pipe'] });
   let buf = '';
@@ -208,6 +213,7 @@ test('an unreachable sign-in service gives a plain error result, not a hang or c
     assert.doesNotMatch(text, /xlsx-for-ai login/);
   } finally {
     child.kill('SIGTERM');
+    await stub.close();
     fs.rmSync(cfg, { recursive: true, force: true });
   }
 });

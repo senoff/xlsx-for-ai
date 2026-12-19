@@ -8,7 +8,7 @@ alwaysApply: false
 
 The editor's Read tool cannot open binary `.xlsx` files. When a task involves a
 spreadsheet — reading, writing, diffing, auditing, or repairing — use the
-**xfa** MCP server (`xlsx-for-ai`). It exposes 50 `xlsx_*` tools backed by a
+**xfa** MCP server (`xlsx-for-ai`). It exposes 77 tools backed by a
 hosted engine; the agent calls them directly, no shell-out, no temp files.
 
 ## One-time setup
@@ -31,7 +31,7 @@ Then add the server to `~/.cursor/mcp.json`:
 }
 ```
 
-No API key, no signup — the first call auto-registers an anonymous client UUID.
+No API key and no account: the first call is answered. A tool that needs a sign-in shows a link and a short code.
 After Cursor reloads, the `xlsx_*` tools appear in the MCP tool list. Free.
 
 ## How to call them

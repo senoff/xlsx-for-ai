@@ -9,6 +9,7 @@ The 1.5.x line stays maintained on `main` — existing users keep working withou
 
 ## [Unreleased]
 
+- The MCP server answers with no sign-in. A tool that needs one shows a link and a short code. A saved key that is damaged, or a key in `XLSX_FOR_AI_KEY` that is rejected, stops the request and says how to fix it; neither ever falls back to no key (XLS-12664).
 - Claude Code plugin 0.3.0, built to pass the plugin directory's rules for unverified organizations: the plugin no longer ships a SessionStart hook, the install-id `headersHelper` script, or the `paths` key in the skill's frontmatter. The tools are listed after sign-in (through the normal /mcp sign-in), not before. The 69-tool session-start list and its generator are removed (XLS-12033).
 - Claude Code plugin 0.2.0: the xlsx-for-ai tools appear as soon as Claude Code restarts, before sign-in, and the first tool call answers a sign-in link and code. There is no /mcp step any more. The plugin keeps a random install id in its own data folder (readable by the user only) and sends it as the `x-xfa-install` header through a small `headersHelper` script (XLS-11647).
 

@@ -20,8 +20,8 @@ This needs Claude Code 2.1.292 or later. On older versions, run `claude plugin m
 Then:
 
 1. Restart Claude Code (quit it and start it again), so it loads the plugin.
-2. In Claude Code, run `/mcp`, pick the `spreadsheets` server and choose to sign in. Open the link, check that it shows the same code, and sign in with Google or an email link.
-3. Ask Claude about a spreadsheet. The xlsx-for-ai tools are listed after you sign in, not before. You stay signed in after later restarts (a sign-in unused for 30 days ends, and you sign in again the same way).
+2. Ask Claude about a spreadsheet. No sign-in is needed to get an answer, and the xlsx-for-ai tools are listed as soon as Claude Code restarts.
+3. If a tool needs a sign-in, Claude says so. In Claude Code, run `/mcp`, pick the `spreadsheets` server and sign in with Google or an email link: open the link and check that it shows the same code. You stay signed in after later restarts (a sign-in unused for 30 days ends, and you sign in again the same way).
 
 ## Where your files go
 
