@@ -1540,6 +1540,15 @@ function setServedCatalog(tools) {
   servedByName = Array.isArray(tools) ? new Map(tools.map((t) => [t.name, t])) : null;
 }
 
+// The one place a tool's schema is read at call time: the served one when the
+// catalog has been served, else the built-in copy.
+function schemaFor(name) {
+  const served = servedByName && servedByName.get(name);
+  if (served) return served.inputSchema;
+  const baked = TOOLS.find((t) => t.name === name);
+  return baked ? baked.inputSchema : undefined;
+}
+
 function validateToolArgs(name, args) {
   // Find the tool's inputSchema so we can read the `required` array. Use a
   // local Map lookup so a 50-tool catalog isn't re-scanned per call.
@@ -2059,7 +2068,7 @@ async function dispatchTool(name, args) {
     for (const k of ['file_path', 'out_path', 'sheet', 'limit', 'detailed', 'file_b64', 'options']) delete rest[k];
     // Only arguments the tool's catalog schema declares are forwarded (a tool the client has
     // no schema for keeps the service's own validation as the check).
-    const declared = (TOOLS.find((t) => t.name === name) || {}).inputSchema;
+    const declared = schemaFor(name);
     if (declared && declared.properties) {
       for (const k of Object.keys(rest)) if (k !== 'filename' && !(k in declared.properties)) delete rest[k];
     }
