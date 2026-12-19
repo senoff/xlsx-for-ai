@@ -417,3 +417,107 @@ test('every sign-in text, in every case, names no terminal and no command for a 
     assert.match(t, /Come back and ask again/);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Fix round (review R1-R3 at 7bd0804)
+// ---------------------------------------------------------------------------
+
+const http = require('node:http');
+
+// R1: the saved file is read once per call, and that reading decides the call. A file that goes bad
+// after the first look (here: while a 40 MB link is being downloaded) never becomes a call with no key.
+test('R1: a saved key that goes damaged while a large link is downloaded: the request is never sent without the key', async () => {
+  const big = 'a,b\n' + '1,2\n'.repeat(10 * 1024 * 1024);
+  let cfgFileRef;
+  const server = http.createServer((req, res) => {
+    fs.writeFileSync(cfgFileRef, '{"client_id":"c","api_key":"xfa_cut');
+    res.writeHead(200, { 'Content-Type': 'text/csv', 'Content-Length': Buffer.byteLength(big) });
+    res.end(big);
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  try {
+    await withMcp(async ({ cfgFile, call, tools }) => {
+      cfgFileRef = cfgFile;
+      const r = await call('xlsx_list_sheets', { file_path: `http://127.0.0.1:${server.address().port}/big.csv` });
+      assert.match(textOf(r), /damaged/);
+      assert.equal(tools().length, 0, 'nothing was sent, with or without a key');
+      assert.equal(fs.readFileSync(cfgFile, 'utf8'), '{"client_id":"c","api_key":"xfa_cut', 'the file is untouched');
+    }, { config: `{"client_id":"c","api_key":"${API_KEY}"}`, env: { XFA_ALLOW_PRIVATE_LINKS: '1' } });
+  } finally {
+    server.close();
+  }
+});
+
+// R2: nothing but an approved sign-in overwrites a damaged file.
+async function runCli(args, { env = {}, config = '{"client_id":"c","api_key":"xfa_cut' } = {}) {
+  const stub = await startStub();
+  const cfg = fs.mkdtempSync(path.join(os.tmpdir(), 'xfa-keyless-'));
+  const cfgFile = path.join(cfg, 'config.json');
+  fs.writeFileSync(cfgFile, config);
+  const e = { ...process.env, XLSX_FOR_AI_API: stub.base, XFA_CONFIG_DIR: cfg, XFA_NO_AUTO_UPDATE: '1', ...env };
+  for (const k of ['CI', 'GITHUB_ACTIONS', 'XLSX_FOR_AI_CI', 'XFA_NONINTERACTIVE']) delete e[k];
+  if (!('XLSX_FOR_AI_KEY' in env)) delete e.XLSX_FOR_AI_KEY;
+  const child = spawn(process.execPath, [path.join(ROOT, 'index.js'), ...args], { env: e, stdio: ['ignore', 'pipe', 'pipe'] });
+  let out = '';
+  child.stderr.on('data', (c) => { out += c; });
+  child.stdout.on('data', (c) => { out += c; });
+  const exited = new Promise((r) => child.on('exit', r));
+  return { stub, cfg, cfgFile, child, exited, out: () => out, config, done: async () => { child.kill('SIGTERM'); await stub.close(); fs.rmSync(cfg, { recursive: true, force: true }); } };
+}
+
+for (const args of [['feedback', 'made up note'], ['--disable-telemetry'], ['--enable-telemetry']]) {
+  test(`R2: \`${args[0]}\` leaves a damaged saved file as it is`, async () => {
+    const r = await runCli(args);
+    try {
+      await Promise.race([r.exited, sleep(20000)]);
+      assert.equal(fs.readFileSync(r.cfgFile, 'utf8'), r.config);
+      if (args[0] !== 'feedback') assert.match(r.out(), /damaged/);
+    } finally { await r.done(); }
+  });
+}
+
+test('R2: `login --force` with XLSX_FOR_AI_KEY set leaves a damaged saved file as it is until approval', async () => {
+  const r = await runCli(['login', '--force'], { env: { XLSX_FOR_AI_KEY: 'xfa_from_setting' } });
+  try {
+    assert.ok(await waitFor(async () => (await stats(r.stub)).deviceRequests >= 1));
+    await sleep(500);
+    assert.equal(fs.readFileSync(r.cfgFile, 'utf8'), r.config);
+    await post(r.stub, '/__approve');
+    await Promise.race([r.exited, sleep(20000)]);
+    assert.equal(JSON.parse(fs.readFileSync(r.cfgFile, 'utf8')).api_key, API_KEY, r.out());
+  } finally { await r.done(); }
+});
+
+// R3: the reason is worked out on each call, not saved with the waiting link.
+test('R3: a damaged file the person then deletes: the next answer no longer says it is damaged', async () => {
+  await withMcp(async ({ cfgFile, call }) => {
+    const first = textOf(await call());
+    assert.match(first, /damaged/);
+    fs.unlinkSync(cfgFile);
+    const next = textOf(await call('xlsx_upload_link', {}));
+    assert.match(next, /^This needs a sign-in\. It is free\./);
+    assert.doesNotMatch(next, /damaged/);
+    assert.equal(link(next), link(first), 'the same link is kept');
+  }, { config: '{oops' });
+});
+
+test('R3: a link waiting for a no-key tool, then a saved key is rejected: the answer says so', async () => {
+  await withMcp(async ({ cfgFile, call }) => {
+    const first = textOf(await call('xlsx_upload_link', {}));
+    assert.match(first, /^This needs a sign-in\./);
+    fs.writeFileSync(cfgFile, '{"client_id":"c","api_key":"xfa_old_key"}');
+    const next = textOf(await call());
+    assert.match(next, /was not accepted, so this request was not run/);
+    assert.equal(link(next), link(first), 'the same link is kept');
+  });
+});
+
+test('R3: a link waiting for a no-key tool, then the saved file is damaged: the answer says so', async () => {
+  await withMcp(async ({ cfgFile, call }) => {
+    const first = textOf(await call('xlsx_upload_link', {}));
+    fs.writeFileSync(cfgFile, '{oops');
+    const next = textOf(await call());
+    assert.match(next, /damaged/);
+    assert.equal(link(next), link(first), 'the same link is kept');
+  });
+});
