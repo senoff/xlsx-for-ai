@@ -1532,13 +1532,21 @@ function looksLikeBase64(value) {
   return BASE64_ONLY_REGEX.test(trimmed);
 }
 
+// XLS-12573: the catalog the caller was actually shown (live merged over baked).
+// Hand-authored tools carry their baked schema in it; tools baked from the live
+// list carry the live one, so the required-argument check matches what was served.
+let servedByName = null;
+function setServedCatalog(tools) {
+  servedByName = Array.isArray(tools) ? new Map(tools.map((t) => [t.name, t])) : null;
+}
+
 function validateToolArgs(name, args) {
   // Find the tool's inputSchema so we can read the `required` array. Use a
   // local Map lookup so a 50-tool catalog isn't re-scanned per call.
   if (!validateToolArgs._toolByName) {
     validateToolArgs._toolByName = new Map(TOOLS.map((t) => [t.name, t]));
   }
-  const tool = validateToolArgs._toolByName.get(name);
+  const tool = (servedByName && servedByName.get(name)) || validateToolArgs._toolByName.get(name);
   if (!tool || !tool.inputSchema) return; // unknown tool — server will route or fail
   const schema = tool.inputSchema;
   const required = Array.isArray(schema.required) ? schema.required : [];
@@ -2233,6 +2241,7 @@ async function main() {
   // it lands.
   upgradeCatalogInBackground(server, (next) => {
     liveTools = next;
+    setServedCatalog(next);
   });
 
   // Self-upgrade of the globally-installed CLI — detached, throttled to once
@@ -2374,4 +2383,4 @@ if (require.main === module) {
 // script use TOOLS as the single source of truth for the mcp-tools.json
 // snapshot consumed by the MSFT plugin manifest, and to expose helpers
 // under test.
-module.exports = { applyFileB64, dispatchTool, TOOLS, friendlyErrorMessage, validateToolArgs };
+module.exports = { applyFileB64, dispatchTool, TOOLS, friendlyErrorMessage, validateToolArgs, setServedCatalog };
