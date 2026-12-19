@@ -35,3 +35,27 @@ test('relay sends a bytes-in tool its own arguments, and keeps the client-only k
     delete process.env.XLSX_FOR_AI_KEY;
   }
 });
+
+test('XLS-12573 F1: the relay forwards an option the served (live) schema declares, and still drops an undeclared one', async () => {
+  const sent = [];
+  global.fetch = async (url, init) => {
+    sent.push(JSON.parse(init.body));
+    return new Response(JSON.stringify({ content: [{ type: 'text', text: 'ok' }] }), {
+      status: 200, headers: { 'content-type': 'application/json' },
+    });
+  };
+  process.env.XLSX_FOR_AI_KEY = 'test-key';
+  const { dispatchTool, TOOLS, setServedCatalog } = require('../../mcp.js');
+  const { _internal: { mergeTools } } = require('../../lib/discover.js');
+  try {
+    const live = [{ name: 'shopify_ups_feed', inputSchema: { type: 'object', properties: { file_b64: { type: 'string' }, new_opt: { type: 'string' } } } }];
+    setServedCatalog(mergeTools(live, TOOLS));
+    await dispatchTool('shopify_ups_feed', { file_b64: 'AAAA', new_opt: 'kept', bogus: 1 });
+    assert.strictEqual(sent[0].new_opt, 'kept');
+    assert.ok(!('bogus' in sent[0]));
+  } finally {
+    setServedCatalog(null);
+    global.fetch = realFetch;
+    delete process.env.XLSX_FOR_AI_KEY;
+  }
+});

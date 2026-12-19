@@ -197,6 +197,27 @@ function diffFloor(liveNames, bakedNames) {
   return { missingFromFloor, staleInFloor, drift: missingFromFloor.length > 0 || staleInFloor.length > 0 };
 }
 
+/**
+ * XLS-12573: schema drift for the GENERATED floor tools. Name-only checks let a
+ * live schema change (importable_entities `include`) go unnoticed. Compares each
+ * floor tool's inputSchema with the live one, ignoring key order; tools not in
+ * the floor (hand-authored, baked-wins) are not compared.
+ */
+function canon(v) {
+  if (Array.isArray(v)) return v.map(canon);
+  if (v && typeof v === 'object') return Object.fromEntries(Object.keys(v).sort().map((k) => [k, canon(v[k])]));
+  return v;
+}
+
+function diffFloorSchemas(liveTools, floorTools) {
+  const live = new Map(liveTools.map((t) => [t.name, t]));
+  const drifted = floorTools
+    .filter((f) => live.has(f.name) && JSON.stringify(canon(live.get(f.name).inputSchema)) !== JSON.stringify(canon(f.inputSchema)))
+    .map((f) => f.name)
+    .sort();
+  return { drifted, drift: drifted.length > 0 };
+}
+
 async function check() {
   const inv = await fetchInventory();
   const live = new Set(inv.map((t) => t.name));
@@ -207,7 +228,13 @@ async function check() {
     }
   }
   const baked = bakedNames();
-  const { missingFromFloor, staleInFloor, drift } = diffFloor(live, baked);
+  const { GENERATED_FLOOR_TOOLS } = require('../generated/tool-floor.generated.js');
+  const schemas = diffFloorSchemas(inv, GENERATED_FLOOR_TOOLS);
+  if (schemas.drift) {
+    console.error(`DRIFT: ${schemas.drifted.length} generated floor tool(s) have a stale inputSchema: ${schemas.drifted.join(', ')}`);
+  }
+  const { missingFromFloor, staleInFloor, drift: namesDrift } = diffFloor(live, baked);
+  const drift = namesDrift || schemas.drift;
   if (!drift) {
     console.log(`floor == inventory (${baked.size} tools) — no drift.`);
     return 0;
@@ -245,4 +272,4 @@ if (require.main === module) {
   main().then((code) => process.exit(code));
 }
 
-module.exports = { toFloorTool, toFloorAnnotation, handAuthoredNames, bakedNames, diffFloor };
+module.exports = { toFloorTool, toFloorAnnotation, handAuthoredNames, bakedNames, diffFloor, diffFloorSchemas };

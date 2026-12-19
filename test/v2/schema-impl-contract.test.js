@@ -25,6 +25,12 @@ const { test } = require('node:test');
 const assert = require('node:assert');
 const { TOOLS, validateToolArgs } = require('../../mcp.js');
 const { _internal: { mergeTools } } = require('../../lib/discover.js');
+const { GENERATED_FLOOR_TOOLS } = require('../../generated/tool-floor.generated.js');
+
+// XLS-12573 (ruled): built-in-wins applies to HAND-AUTHORED tools only. Tools
+// baked from the live list (the generated floor) take the live schema.
+const GENERATED_NAMES = new Set(GENERATED_FLOOR_TOOLS.map((t) => t.name));
+const HAND_AUTHORED = TOOLS.filter((t) => !GENERATED_NAMES.has(t.name));
 
 /**
  * Simulate the hosted server's CURRENT /api/v1/tools/list: it returns a full
@@ -60,12 +66,12 @@ function argsPerSchema(schema) {
 // Every baked tool that declares a required[] — i.e. every tool the connector
 // both advertises and locally validates. Derived, not hand-listed, so a newly
 // added tool is covered automatically (the "sweep the class" the card asks for).
-const KNOWN = TOOLS.filter((t) => t.inputSchema && Array.isArray(t.inputSchema.required));
+const KNOWN = HAND_AUTHORED.filter((t) => t.inputSchema && Array.isArray(t.inputSchema.required));
 
 // Every baked tool that carries an inputSchema — the full class the merge can
 // clobber (xlsx_write has no top-level required[], so it is NOT in KNOWN, but it
 // still has an inputSchema the merge must preserve — this is the XLS-873 case).
-const SCHEMA_TOOLS = TOOLS.filter((t) => t.inputSchema);
+const SCHEMA_TOOLS = HAND_AUTHORED.filter((t) => t.inputSchema);
 
 test('sanity: the tool set is non-trivial and includes the two named tools', () => {
   assert.ok(KNOWN.length >= 15, `expected the full workhorse set, got ${KNOWN.length}`);
@@ -147,4 +153,41 @@ test('MUTATION CONTROL: the pre-fix merge (remote inputSchema wins) reintroduces
     writeServed.inputSchema, writeBaked.inputSchema,
     'pre-fix merge must overwrite xlsx_write (XLS-873) baked schema with the remote one — the reproduced drift'
   );
+});
+
+// ---------------------------------------------------------------------------
+// XLS-12573 — for a tool baked from the live list, the required-argument check
+// uses the LIVE schema (the one the caller was shown), not the baked snapshot.
+// ---------------------------------------------------------------------------
+
+const { setServedCatalog } = require('../../mcp.js');
+
+function withServed(liveEntries, fn) {
+  assert.equal(typeof setServedCatalog, 'function', 'mcp.js must export setServedCatalog');
+  setServedCatalog(mergeTools(liveEntries, TOOLS));
+  try { fn(); } finally { setServedCatalog(null); }
+}
+
+test('XLS-12573: a generated-floor tool whose live schema drops a required arg is callable without it', () => {
+  const baked = TOOLS.find((t) => t.name === 'printful_catalog_import');
+  assert.deepEqual(baked.inputSchema.required, ['snapshot_b64'], 'fixture: baked copy requires snapshot_b64');
+  withServed([{ name: 'printful_catalog_import', inputSchema: { type: 'object', properties: { filename: { type: 'string' } } } }], () => {
+    assert.doesNotThrow(() => validateToolArgs('printful_catalog_import', {}));
+  });
+});
+
+test('XLS-12573: a generated-floor tool whose live schema adds a required arg rejects a call without it', () => {
+  withServed([{ name: 'shopify_products_import', inputSchema: { type: 'object', required: ['brand_new_arg'], properties: { brand_new_arg: { type: 'string' } } } }], () => {
+    assert.throws(() => validateToolArgs('shopify_products_import', {}), (e) => e.code === 'MISSING_REQUIRED_ARG' && e.field === 'brand_new_arg');
+  });
+});
+
+test('XLS-12573: a hand-authored tool keeps checking its baked required list when live differs', () => {
+  withServed(serverManifest(TOOLS), () => {
+    assert.throws(() => validateToolArgs('xlsx_eval', {}), (e) => e.code === 'MISSING_REQUIRED_ARG' && e.field === 'file_path');
+  });
+});
+
+test('XLS-12573: with no served catalog set, the baked required list still applies', () => {
+  assert.throws(() => validateToolArgs('printful_catalog_import', {}), (e) => e.code === 'MISSING_REQUIRED_ARG');
 });

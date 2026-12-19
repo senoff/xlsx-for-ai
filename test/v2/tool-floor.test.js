@@ -16,7 +16,8 @@ const assert = require('node:assert');
 
 const { TOOLS } = require('../../mcp.js');
 const { TOOL_ANNOTATIONS, applyAnnotations } = require('../../lib/annotations');
-const { diffFloor, bakedNames } = require('../../scripts/gen-tool-floor.js');
+const gen = require('../../scripts/gen-tool-floor.js');
+const { diffFloor, bakedNames } = gen;
 const {
   GENERATED_FLOOR_TOOLS,
   GENERATED_FLOOR_ANNOTATIONS,
@@ -114,4 +115,73 @@ test('XLS-979 stale control (mutation) — a floor tool dropped from inventory R
   const { drift, staleInFloor } = diffFloor(liveMinusOne, baked);
   assert.equal(drift, true, 'a baked tool no longer live MUST register as drift');
   assert.deepEqual(staleInFloor, [dropped]);
+});
+
+// ---------------------------------------------------------------------------
+// XLS-12573 — the floor's SCHEMAS are drift-guarded too, not only its names.
+// importable_entities' `include` option was missing from the baked copy for
+// weeks while the name check stayed green.
+// ---------------------------------------------------------------------------
+
+test('XLS-12573: the committed floor carries importable_entities include (schema)', () => {
+  const t = GENERATED_FLOOR_TOOLS.find((x) => x.name === 'importable_entities');
+  assert.ok(t, 'importable_entities is in the generated floor');
+  const include = t.inputSchema.properties.include;
+  assert.ok(include, 'floor schema lacks include');
+  assert.deepEqual(include.items.enum, ['schema']);
+});
+
+test('XLS-12573: diffFloorSchemas flags a generated tool whose schema differs from live', () => {
+  assert.equal(typeof gen.diffFloorSchemas, 'function', 'diffFloorSchemas must be exported');
+  const floor = [{ name: 'a', inputSchema: { type: 'object', properties: { x: { type: 'string' } } } }];
+  const live = [{ name: 'a', inputSchema: { type: 'object', properties: { x: { type: 'string' }, y: { type: 'array' } } } }];
+  const r = gen.diffFloorSchemas(live, floor);
+  assert.deepEqual(r.drifted, ['a']);
+  assert.equal(r.drift, true);
+});
+
+test('XLS-12573: diffFloorSchemas ignores key order and tools outside the floor', () => {
+  assert.equal(typeof gen.diffFloorSchemas, 'function', 'diffFloorSchemas must be exported');
+  const floor = [{ name: 'a', inputSchema: { type: 'object', properties: { x: 1, y: 2 } } }];
+  const live = [
+    { name: 'a', inputSchema: { properties: { y: 2, x: 1 }, type: 'object' } },
+    { name: 'hand_authored', inputSchema: { type: 'object', properties: { z: 1 } } },
+  ];
+  const r = gen.diffFloorSchemas(live, floor);
+  assert.deepEqual(r.drifted, []);
+  assert.equal(r.drift, false);
+});
+
+// The REAL --check run, against a local server standing in for the live list.
+test('XLS-12573: gen-tool-floor --check exits 1 when a generated tool schema is stale, 0 when it matches', async () => {
+  const http = require('node:http');
+  const { execFile } = require('node:child_process');
+  const path = require('node:path');
+  const serve = (tools) => new Promise((resolve) => {
+    const srv = http.createServer((req, res) => {
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({ tools }));
+    }).listen(0, '127.0.0.1', () => resolve(srv));
+  });
+  const runCheck = (srv) => new Promise((resolve) => {
+    execFile(process.execPath, [path.join(__dirname, '..', '..', 'scripts', 'gen-tool-floor.js'), '--check'],
+      { env: { ...process.env, XLSX_FOR_AI_API: `http://127.0.0.1:${srv.address().port}` } },
+      (err, stdout, stderr) => resolve({ code: err ? err.code : 0, stderr }));
+  });
+  const same = TOOLS.map((t) => ({ name: t.name, inputSchema: t.inputSchema, annotations: { title: t.name } }));
+  const changed = same.map((t) => t.name !== 'importable_entities' ? t : {
+    ...t,
+    inputSchema: { ...t.inputSchema, properties: { ...t.inputSchema.properties, brand_new_option: { type: 'string' } } },
+  });
+  const a = await serve(same);
+  const b = await serve(changed);
+  try {
+    const ok = await runCheck(a);
+    assert.equal(ok.code, 0, `matching live list must pass: ${ok.stderr}`);
+    const bad = await runCheck(b);
+    assert.equal(bad.code, 1, 'a stale generated-tool schema must fail the check');
+    assert.match(bad.stderr, /importable_entities/);
+  } finally {
+    a.close(); b.close();
+  }
 });

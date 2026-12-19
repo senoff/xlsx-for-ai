@@ -241,3 +241,154 @@ test('resolveCatalog: remote success writes cache and returns source=remote', as
     globalThis.fetch = realFetch;
   }
 });
+
+// ---------------------------------------------------------------------------
+// XLS-12573 — a tool that exists only in the GENERATED floor (not hand-authored
+// in mcp.js) takes the LIVE inputSchema. Its baked copy is just a snapshot of
+// the live one, so letting it win hid importable_entities' `include` option
+// from every connector caller (gap since XLS-12533).
+// ---------------------------------------------------------------------------
+
+const LIVE_INCLUDE = {
+  type: 'array',
+  items: { type: 'string', enum: ['schema'] },
+  description: 'Optional. ["schema"] adds each entity import schema.',
+};
+
+function liveImportableEntities() {
+  return {
+    name: 'importable_entities',
+    category: 'shopify',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        entity: { type: 'string' },
+        include: LIVE_INCLUDE,
+        options: { type: 'object' },
+      },
+    },
+  };
+}
+
+test('XLS-12573: importable_entities in the connector tool list carries the live include option', () => {
+  const { TOOLS } = require('../../mcp.js');
+  const merged = _internal.mergeTools([liveImportableEntities()], TOOLS);
+  const tool = merged.find((t) => t.name === 'importable_entities');
+  assert.ok(tool, 'importable_entities must be in the merged list');
+  assert.deepEqual(tool.inputSchema.properties.include, LIVE_INCLUDE);
+});
+
+test('XLS-12573: a generated-floor tool whose live schema changes shows the new schema, not the baked copy', () => {
+  const { GENERATED_FLOOR_TOOLS } = require('../../generated/tool-floor.generated.js');
+  const real = GENERATED_FLOOR_TOOLS.find((t) => t.name === 'shopify_ups_feed');
+  const baked = [{ ...real, description: 'baked' }];
+  const live = [{
+    name: 'shopify_ups_feed',
+    inputSchema: { type: 'object', properties: { new_arg: { type: 'string' } } },
+  }];
+  const merged = _internal.mergeTools(live, baked);
+  assert.deepEqual(Object.keys(merged[0].inputSchema.properties), ['new_arg']);
+  assert.equal(merged[0].description, 'baked', 'the baked description still fills what live omits');
+});
+
+test('XLS-12573: a hand-authored tool keeps its baked schema when live differs (file_path contract)', () => {
+  const { TOOLS } = require('../../mcp.js');
+  const baked = TOOLS.find((t) => t.name === 'xlsx_read');
+  assert.ok(baked && baked.inputSchema, 'xlsx_read is hand-authored in mcp.js');
+  const live = [{
+    name: 'xlsx_read',
+    inputSchema: { type: 'object', properties: { file_b64: { type: 'string' } }, required: ['file_b64'] },
+  }];
+  const merged = _internal.mergeTools(live, TOOLS);
+  const tool = merged.find((t) => t.name === 'xlsx_read');
+  assert.deepEqual(tool.inputSchema, baked.inputSchema);
+});
+
+test('XLS-12573: a generated-floor tool whose live entry has no inputSchema keeps the baked one', () => {
+  const { TOOLS } = require('../../mcp.js');
+  const merged = _internal.mergeTools([{ name: 'importable_entities', category: 'shopify' }], TOOLS);
+  const tool = merged.find((t) => t.name === 'importable_entities');
+  assert.equal(typeof tool.inputSchema, 'object');
+  assert.ok(tool.inputSchema.properties.entity, 'baked schema fills in when live omits it');
+});
+
+test('XLS-12573: a generated-floor tool whose live entry sends inputSchema null keeps the baked one', () => {
+  const { TOOLS } = require('../../mcp.js');
+  const merged = _internal.mergeTools([{ name: 'importable_entities', category: 'shopify', inputSchema: null }], TOOLS);
+  const tool = merged.find((t) => t.name === 'importable_entities');
+  assert.equal(typeof tool.inputSchema, 'object');
+  assert.ok(tool.inputSchema && tool.inputSchema.properties.entity, 'baked schema survives a null live schema');
+});
+
+// ---------------------------------------------------------------------------
+// XLS-12573 (ruling F2/T2): one bad live entry never takes down the tool list.
+// A live schema is usable only if the MCP SDK's tool-list check accepts it.
+// ---------------------------------------------------------------------------
+
+// DROPPED: an object the SDK's list check would reject; a live-only tool carrying one is
+// left out. The rest are not objects at all: sanitizeForMcp already gives them the
+// permissive { type: 'object' } floor, so a live-only tool stays listed (existing
+// behaviour, pinned by the 'upgrade path' test in mcp-initialize.test.js).
+const NOT_AN_OBJECT = new Set(['null', 'missing', 'array', 'string']);
+const MALFORMED = {
+  'empty object': {},
+  'null': null,
+  'missing': undefined,
+  'array': [],
+  'string': 'object',
+  'type other than object': { type: 'string' },
+  'properties not an object': { type: 'object', properties: 'x' },
+  'properties null': { type: 'object', properties: null },
+  'required a string': { type: 'object', required: 'a' },
+  'required with a non-string': { type: 'object', required: [1] },
+};
+
+function captureStderr(fn) {
+  const lines = [];
+  const orig = process.stderr.write;
+  process.stderr.write = (chunk, ...rest) => { lines.push(String(chunk)); return true; };
+  try { return { value: fn(), lines }; } finally { process.stderr.write = orig; }
+}
+
+for (const [label, bad] of Object.entries(MALFORMED)) {
+  test(`XLS-12573 F2: malformed live schema (${label}) on a baked tool falls back to the baked schema and names the tool`, () => {
+    const { TOOLS } = require('../../mcp.js');
+    const baked = TOOLS.find((t) => t.name === 'importable_entities');
+    const live = [
+      { name: 'importable_entities', category: 'shopify', ...(bad === undefined ? {} : { inputSchema: bad }) },
+      { name: 'csv_check', inputSchema: { type: 'object', properties: {} } },
+    ];
+    const { value: merged, lines } = captureStderr(() => _internal.mergeTools(live, TOOLS));
+    const tool = merged.find((t) => t.name === 'importable_entities');
+    assert.deepEqual(tool.inputSchema, baked.inputSchema);
+    assert.ok(merged.find((t) => t.name === 'csv_check'), 'the other tools are still listed');
+    assert.equal(merged.length, TOOLS.length, 'no tool lost');
+    assert.ok(lines.some((l) => l.includes('importable_entities')), `one stderr line names the tool; got ${JSON.stringify(lines)}`);
+  });
+
+  test(`XLS-12573 F2: malformed live schema (${label}) on a live-only tool never breaks the list`, () => {
+    const { TOOLS } = require('../../mcp.js');
+    const { sanitizeForMcp } = require('../../lib/annotations');
+    const live = [
+      { name: 'brand_new_tool', category: 'x', ...(bad === undefined ? {} : { inputSchema: bad }) },
+      { name: 'csv_check', inputSchema: { type: 'object', properties: {} } },
+    ];
+    const { value: merged, lines } = captureStderr(() => _internal.mergeTools(live, TOOLS));
+    assert.ok(merged.find((t) => t.name === 'csv_check'), 'the other tools are still listed');
+    const listed = sanitizeForMcp(merged);
+    for (const t of listed) assert.equal(t.inputSchema.type, 'object', `${t.name}: every listed schema passes the SDK check`);
+    if (NOT_AN_OBJECT.has(label)) {
+      assert.ok(listed.some((t) => t.name === 'brand_new_tool'), 'kept with the permissive floor');
+    } else {
+      assert.ok(!merged.some((t) => t.name === 'brand_new_tool'), 'the unusable live-only tool is left out');
+      assert.ok(lines.some((l) => l.includes('brand_new_tool')), `one stderr line names the tool; got ${JSON.stringify(lines)}`);
+    }
+  });
+}
+
+test('XLS-12573 F2: a usable live-only schema is kept', () => {
+  const live = [{ name: 'brand_new_tool', inputSchema: { type: 'object', properties: { a: { type: 'string' } }, required: ['a'] } }];
+  const merged = _internal.mergeTools(live, []);
+  assert.equal(merged.length, 1);
+  assert.deepEqual(merged[0].inputSchema.required, ['a']);
+});
