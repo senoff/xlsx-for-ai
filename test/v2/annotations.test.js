@@ -51,6 +51,8 @@ const EXPECTED_TOOL_NAMES = new Set([
   // xlsx_pii_job_status; the generated floor was refreshed to match (`npm run tool-floor:check`).
   'importable_convert', 'importable_entities',
   'xlsx_upload_link', 'xlsx_pii_job_status',
+  // XLS-12573: live list serves xlsx_intake_rows; the regenerated floor carries it.
+  'xlsx_intake_rows',
   'shopify_metafields_safe_reimport', 'shopify_product_metafields_import',
   'shopify_variant_metafields_import',
 ]);
