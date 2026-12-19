@@ -1406,7 +1406,7 @@ const GENERATED_FLOOR_TOOLS = [
           "type": "string"
         },
         "file_name": {
-          "description": "Original file name; its extension feeds the extension check.",
+          "description": "Original file name. It must end in an accepted extension (see accepted_extensions), and file_text needs a .csv name here.",
           "type": "string"
         },
         "file_sha256": {
