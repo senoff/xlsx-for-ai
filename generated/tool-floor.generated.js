@@ -99,8 +99,18 @@ const GENERATED_FLOOR_TOOLS = [
     "inputSchema": {
       "properties": {
         "entity": {
-          "description": "Optional. Return the capability descriptor for exactly this entity (e.g. \"products\"). Must be a registry-backed entity; an unknown value fails closed. Omit to list every drivable entity.",
+          "description": "Optional. Return the capability descriptor for exactly this entity (e.g. \"products\"). Without include, one of the entities that convert; with include [\"schema\"], any entity that has an engine target (can be described; only convert:true ones can be driven). An unknown value fails closed. Omit to list them all.",
           "type": "string"
+        },
+        "include": {
+          "description": "Optional. [\"schema\"] lists all 23 entities with an engine target (not only the 6 that convert), each with capabilities {convert, map, plan, export_schema} (only convert can be true today) and targets[]: the fields, identity, conflict_policy and identity_key_is_pii of each target; _meta.supported_platforms lists the source platforms.",
+          "items": {
+            "enum": [
+              "schema"
+            ],
+            "type": "string"
+          },
+          "type": "array"
         },
         "options": {
           "description": "Reserved for future discovery options (no-op today).",
@@ -1114,6 +1124,13 @@ const GENERATED_FLOOR_TOOLS = [
             }
           },
           "type": "object"
+        },
+        "source": {
+          "description": "Send \"admin_orders_export\" when the file is the CSV from the Shopify admin Orders export: one shipment per order (rows grouped by order Name), and the reply adds order_count and skipped_count. Leave it out for the producer-native columns.",
+          "enum": [
+            "admin_orders_export"
+          ],
+          "type": "string"
         }
       },
       "required": [],
@@ -1332,6 +1349,112 @@ const GENERATED_FLOOR_TOOLS = [
       "required": [
         "file_b64"
       ],
+      "type": "object"
+    }
+  },
+  {
+    "name": "xlsx_intake_rows",
+    "description": "Read a sheet into rows for a target",
+    "inputSchema": {
+      "properties": {
+        "deadline_ms": {
+          "description": "Stop the parse at this bound and free the worker.",
+          "maximum": 600000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "file": {
+          "additionalProperties": false,
+          "description": "The spreadsheet file, handed off by a host that fills in the OpenAI file-parameter convention (openai/fileParams) from an uploaded or attached file. The server downloads download_url once, server-side; never a local sandbox path.",
+          "properties": {
+            "download_url": {
+              "description": "Temporary https URL to download the file. Valid only for this call.",
+              "maxLength": 8192,
+              "minLength": 1,
+              "type": "string"
+            },
+            "file_id": {
+              "description": "Host file identifier.",
+              "maxLength": 256,
+              "type": "string"
+            },
+            "file_name": {
+              "description": "Original file name (advisory only; never used as a path).",
+              "maxLength": 256,
+              "type": "string"
+            },
+            "mime_type": {
+              "description": "Declared MIME type (advisory only).",
+              "maxLength": 256,
+              "type": "string"
+            }
+          },
+          "required": [
+            "download_url",
+            "file_id"
+          ],
+          "type": "object"
+        },
+        "file_b64": {
+          "description": "Send exactly one file source: file_b64 (this field), file_url, file_handle, or file_text together with file_name.",
+          "type": "string"
+        },
+        "file_handle": {
+          "description": "Handle returned by xlsx_upload_link, once the user has uploaded the spreadsheet file on that page. Use this when the user attached the file in chat or has no link. Provide this OR file_url.",
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "file_name": {
+          "description": "Original file name; its extension feeds the extension check.",
+          "type": "string"
+        },
+        "file_sha256": {
+          "description": "Hex SHA-256 of the exact file_text UTF-8 text. Optional; checked when given.",
+          "maxLength": 64,
+          "minLength": 64,
+          "type": "string"
+        },
+        "file_text": {
+          "description": "Use only for a small CSV, TSV or JSON file whose full text you already have. Practical limit about 2,000 cells or 40 KB (the server hard cap is 256 KB); above that use file_url, or xlsx_upload_link and file_handle. Requires file_name. Never encode or retype a binary file by hand. Provide this OR file_url OR file_handle.",
+          "maxLength": 262144,
+          "minLength": 1,
+          "type": "string"
+        },
+        "file_url": {
+          "description": "https URL of the spreadsheet file (e.g. a shared Google Drive, Google Sheets, Dropbox, OneDrive or S3 link; must be viewable by anyone with the link). The server downloads it directly. Provide this OR file_handle.",
+          "maxLength": 8192,
+          "minLength": 1,
+          "type": "string"
+        },
+        "target_id": {
+          "description": "An engine schema id. Send exactly one of target_id and target_schema.",
+          "type": "string"
+        },
+        "target_schema": {
+          "properties": {
+            "fields": {
+              "items": {
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "fields"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [],
       "type": "object"
     }
   },
@@ -1763,10 +1886,15 @@ const GENERATED_FLOOR_ANNOTATIONS = {
     "readOnlyHint": true,
     "destructiveHint": false
   },
+  "xlsx_intake_rows": {
+    "title": "Read a sheet into rows for a target",
+    "readOnlyHint": true,
+    "destructiveHint": false
+  },
   "xlsx_pii_clean": {
     "title": "Redact personal or sensitive data from an Excel file",
     "readOnlyHint": false,
-    "destructiveHint": true
+    "destructiveHint": false
   },
   "xlsx_pii_job_status": {
     "title": "Get the names and addresses of a deferred PII scan",
@@ -1786,7 +1914,7 @@ const GENERATED_FLOOR_ANNOTATIONS = {
   "xlsx_vault_cure": {
     "title": "Clean hidden or risky content from an Excel file",
     "readOnlyHint": false,
-    "destructiveHint": true
+    "destructiveHint": false
   },
   "xlsx_vault_scan": {
     "title": "Scan Excel for hidden or risky content",
