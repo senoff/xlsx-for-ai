@@ -311,3 +311,11 @@ test('XLS-12573: a generated-floor tool whose live entry has no inputSchema keep
   assert.equal(typeof tool.inputSchema, 'object');
   assert.ok(tool.inputSchema.properties.entity, 'baked schema fills in when live omits it');
 });
+
+test('XLS-12573: a generated-floor tool whose live entry sends inputSchema null keeps the baked one', () => {
+  const { TOOLS } = require('../../mcp.js');
+  const merged = _internal.mergeTools([{ name: 'importable_entities', category: 'shopify', inputSchema: null }], TOOLS);
+  const tool = merged.find((t) => t.name === 'importable_entities');
+  assert.equal(typeof tool.inputSchema, 'object');
+  assert.ok(tool.inputSchema && tool.inputSchema.properties.entity, 'baked schema survives a null live schema');
+});
