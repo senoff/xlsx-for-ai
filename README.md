@@ -39,11 +39,11 @@ The global install puts the `xlsx-for-ai-mcp` binary on your PATH — that's wha
 
 ## MCP configuration
 
-Add the server to your agent runtime under the name **`xfa`** (so "use xfa to read this" resolves). First run needs a one-time sign-in. In an editor or desktop app, your first request answers with a sign-in link and a short code: open the link, approve, then ask again. Or run `xlsx-for-ai login` in a terminal first (see [First-run sign-in](#first-run-sign-in)). Keys created by older versions keep working for now. When that changes, the sign-in link appears in the same place, so there is nothing to do ahead of time.
+Add the server to your agent runtime under the name **`xfa`** (so "use xfa to read this" resolves). In an editor or desktop app no account is needed to get an answer: ask about a spreadsheet and it comes back. A tool that needs a sign-in shows a link and a short code: open the link, approve, then ask again. In a terminal, run `xlsx-for-ai login` to sign in ahead of time (see [First-run sign-in](#first-run-sign-in)). Keys created by older versions keep working for now. When that changes, the sign-in link appears in the same place, so there is nothing to do ahead of time.
 
 There are two ways in:
 
-- **Local package.** The app starts `xlsx-for-ai-mcp` on your computer (stdio). Install it once with `npm install -g xlsx-for-ai`. No key to paste: the first request gives a sign-in link and code. It can read files on your computer by path. If you would rather not install globally, use the command `npx` with the arguments `-y -p xlsx-for-ai xlsx-for-ai-mcp` wherever a section below says `xlsx-for-ai-mcp`.
+- **Local package.** The app starts `xlsx-for-ai-mcp` on your computer (stdio). Install it once with `npm install -g xlsx-for-ai`. No key to paste and no account needed: the first request is answered. It can read files on your computer by path. If you would rather not install globally, use the command `npx` with the arguments `-y -p xlsx-for-ai xlsx-for-ai-mcp` wherever a section below says `xlsx-for-ai-mcp`.
 - **Hosted with sign-in.** The app connects to `https://api.xlsx-for-ai.dev/mcp` over HTTP and signs you in in the browser (OAuth). Nothing to install. It cannot read files on your computer: give it a link to the file (shared as "anyone with the link can view") or use the upload link it offers.
 
 | App | Local package | Hosted with sign-in | Steps |
@@ -84,7 +84,7 @@ npm install -g xlsx-for-ai
 npm hides the install script's output, so the install prints nothing about Claude Code. Then:
 
 1. Restart Claude Code (quit it and start it again). A session that was already open does not see the new server.
-2. Ask Claude about a spreadsheet. The first request answers with a sign-in link and a short code: open the link, check the code, approve, then ask again. No second restart is needed. (Or run `xlsx-for-ai login` in a terminal first.)
+2. Ask Claude about a spreadsheet. No account is needed to get an answer. If a tool needs a sign-in, Claude shows a link and a short code: open the link, check the code, approve, then ask again. No second restart is needed.
 
 Restart Claude Code, then ask it about a spreadsheet.
 
@@ -126,7 +126,7 @@ Claude Desktop reads files, but it cannot recalculate formulas, read a very larg
 }
 ```
 
-Fully quit and reopen Claude Desktop. Verify: click "Add files, connectors, and more" (bottom left of the message box), then Connectors → Manage connectors, choose `xfa` and check that the `xlsx_*` tools are listed. Your first request answers with a sign-in link and a short code: open the link, approve, then ask again.
+Fully quit and reopen Claude Desktop. Verify: click "Add files, connectors, and more" (bottom left of the message box), then Connectors → Manage connectors, choose `xfa` and check that the `xlsx_*` tools are listed. Your first request is answered with no account. If a tool needs a sign-in, it shows a link and a short code: open the link, approve, then ask again.
 
 Hosted instead: Customize → Connectors → **+ Add** → Add custom connector, name it `xfa`, enter `https://api.xlsx-for-ai.dev/mcp`, and sign in when asked. Free plans allow one custom connector.
 
@@ -204,7 +204,7 @@ gemini extensions install https://github.com/senoff/xlsx-for-ai
 
 That installs from the latest GitHub release. To install from the newest code on `main` instead, add `--ref main`.
 
-Start Gemini CLI and ask about a spreadsheet on your computer, for example "recalculate budget.xlsx and tell me which totals changed". The first request answers with a sign-in link and a short code: open the link, approve, then ask again. The extension runs the same `xlsx-for-ai-mcp` server through `npx`, pinned to a published version (each release updates the pin), so no global install is needed.
+Start Gemini CLI and ask about a spreadsheet on your computer, for example "recalculate budget.xlsx and tell me which totals changed". No account is needed to get an answer. If a tool needs a sign-in, it shows a link and a short code: open the link, approve, then ask again. The extension runs the same `xlsx-for-ai-mcp` server through `npx`, pinned to a published version (each release updates the pin), so no global install is needed.
 
 Or add just the server, without the extension:
 
@@ -565,7 +565,7 @@ Then, once: restart Claude Code (quit it and start it again) and ask Claude abou
 
 If you installed before Nov 27, update the plugin with `claude plugin update xlsx-for-ai@xlsx-for-ai` (or in a session: `/plugin`, then Installed, then xlsx-for-ai, then Update now), then start a new session. Plugins from a third-party marketplace do not update on their own.
 
-Version 0.1.1 renamed the server key in the plugin's `.mcp.json` from `xlsx-for-ai` to `spreadsheets`, so `/mcp` now shows `plugin:xlsx-for-ai:spreadsheets` instead of `plugin:xlsx-for-ai:xlsx-for-ai`. Claude Code reads the key from the plugin's own `.mcp.json` and nothing else reads it. If you are on 0.1.0, sign in once after updating, because the server has a new name.
+Version 0.1.1 renamed the server key in the plugin's `.mcp.json` from `xlsx-for-ai` to `spreadsheets`, so `/mcp` now shows `plugin:xlsx-for-ai:spreadsheets` instead of `plugin:xlsx-for-ai:xlsx-for-ai`. Claude Code reads the key from the plugin's own `.mcp.json` and nothing else reads it. If you are on 0.1.0, update the plugin and restart Claude Code; no sign-in is needed to get an answer.
 
 What it does:
 
@@ -579,7 +579,7 @@ What it does not do: it ships no engine and runs no command or script on your ma
 
 ## What it does
 
-76 tools registered in `tools/list`, read live from the hosted service each time the server starts (a bundled copy covers a cold start with no network). Descriptions are intentionally rich — an agent reading a transcript can tell what each tool does and when to reach for it, without extra docs.
+77 tools registered in `tools/list`, read live from the hosted service each time the server starts (a bundled copy covers a cold start with no network). Descriptions are intentionally rich — an agent reading a transcript can tell what each tool does and when to reach for it, without extra docs.
 
 ### Triage / orient
 
@@ -674,7 +674,7 @@ Tool responses include a citation footer and a `_meta` block (tool name, version
 
 ## Tools
 
-All **76 tools** the MCP server exposes (the hosted `tools/list`, read at start-up). Invoke any by asking your agent in plain English, or call the API/CLI directly.
+All **77 tools** the MCP server exposes (the hosted `tools/list`, read at start-up). Invoke any by asking your agent in plain English, or call the API/CLI directly.
 
 **Read & explore**
 
@@ -849,7 +849,7 @@ See [PRIVACY.md](PRIVACY.md) for the full data-handling policy.
 
 ## What it costs
 
-All the tools are included. You sign in once on first use (a link and code in your editor, or `xlsx-for-ai login` in a terminal). The first 1,000 people to register get 500 files a month free. Everyone after gets 10 free files, then $25 a year for 10,000 files a month. Sign-in is with Google. File-size limits are the same on every plan: .xlsx up to 100 MB, .xls up to 100 MB, .csv up to 200 MB. The service shows these limits in its own messages when you reach them.
+All the tools are included. No account is needed to get an answer in an editor or desktop app. Sign in (a link and code in your editor, or `xlsx-for-ai login` in a terminal) for what needs it. The first 1,000 people to register get 500 files a month free. Everyone after gets 10 free files, then $25 a year for 10,000 files a month. Sign-in is with Google. File-size limits are the same on every plan: .xlsx up to 100 MB, .xls up to 100 MB, .csv up to 200 MB. The service shows these limits in its own messages when you reach them.
 
 ---
 
@@ -883,13 +883,13 @@ xlsx-for-ai login
 
 Prints a link and a short code. Open the link in any browser, sign in with Google, approve, and the CLI stores your key in `~/.xlsx-for-ai/config.json`. Running any command with no stored key in an interactive terminal starts the same flow automatically. `xlsx-for-ai login --force` signs in again.
 
-**Using it from an editor or desktop app (no terminal).** You do not need to run anything first. The first time you ask the assistant to use a spreadsheet tool, it replies with a sign-in link and a short code instead of an answer. Open the link in a browser, check the code matches, and approve. Then ask again: the request works, with no restart. If you ask again before approving, you get the same link and code. If the link runs out (about 15 minutes) or you decline it, the next request gives you a fresh one.
+**Using it from an editor or desktop app (no terminal).** You do not need to run anything first, and you do not need an account: ask the assistant to use a spreadsheet tool and you get the answer. When a tool needs a sign-in, the reply is a link and a short code instead. Open the link in a browser, check the code matches, and approve. Then ask again: the request works, with no restart. If you ask again before approving, you get the same link and code. If the link runs out (about 15 minutes) or you decline it, the next request gives you a fresh one.
 
 **A terminal command with no screen to answer on** (for example a script, or a command run by another program). The command prints the link and code to the error stream and waits up to 60 seconds for you to approve. Approve in time and it carries on with your request. If you do not, it stops and tells you to approve and then run the same command again. The second run picks up the same code, so there is nothing new to copy, and it finishes at once if you have approved in the meantime. To change the wait, set `XFA_LOGIN_WAIT_SECONDS` (for example `XFA_LOGIN_WAIT_SECONDS=120`).
 
 In automated runs (CI), and in any run where you set `XFA_NONINTERACTIVE=1`, nothing waits and no sign-in is started. With no key the command stops straight away and says so. For an automated run, sign in once on a computer where you have a terminal, then pass the `api_key` value from `~/.xlsx-for-ai/config.json` to the run as the environment variable `XLSX_FOR_AI_KEY` (keep it in your secret store). That variable wins over the saved file when both exist.
 
-**If the saved key is rejected.** In an editor or desktop app, the next request shows a fresh sign-in link and keeps your saved key until you approve the new one. In a terminal, run `xlsx-for-ai login --force`.
+**If the saved key is rejected.** In an editor or desktop app, the next request shows a fresh sign-in link and keeps your saved key until you approve the new one. In a terminal, run `xlsx-for-ai login --force`. A key set in `XLSX_FOR_AI_KEY` that is rejected stops the request and says to replace or remove the setting. A saved sign-in file that is damaged also stops the request, shows a sign-in link, and says how to go on without one (delete the file). Neither ever falls back to no key.
 
 **Messages you may see.** When you hit a usage limit, the message comes from the service itself. A 402 gives its message and a link to upgrade, and a 429 gives its message and when to try again. A 501 means that function is not built yet, nothing is wrong with your file, and trying again will not help; the terminal command exits with code 5 for it (3 means the service could not be reached or had a fault, 4 means a file or link problem, 2 means a usage mistake, 1 anything else).
 
@@ -897,13 +897,13 @@ In automated runs (CI), and in any run where you set `XFA_NONINTERACTIVE=1`, not
 
 **Links work too.** Besides a file saved on your computer, you can pass a link in the file path field: a public web link, or a Google Sheets or Drive link shared as "anyone with the link can view". The server downloads it and reads it. If a link cannot be opened, download the file and give its path.
 
-**Running in Docker.** The image no longer skips sign-in. The first request prints a sign-in link and code. Your key is stored in the container at `/home/node/.xlsx-for-ai`, so mount a volume there to keep it between runs, for example `-v xfa-config:/home/node/.xlsx-for-ai`.
+**Running in Docker.** No account is needed: the first request is answered. If you sign in, your key is stored in the container at `/home/node/.xlsx-for-ai`, so mount a volume there to keep it between runs, for example `-v xfa-config:/home/node/.xlsx-for-ai`.
 
 Keys minted by versions before 4.1.0 keep working for now. When the service marks a key as one that will stop, the tool result says so in plain words; no date is promised here.
 
 ## Config
 
-Stored at `~/.xlsx-for-ai/config.json`. Created automatically on first run. Beside it, `pending-login.json` holds a sign-in that was started and is waiting for your approval (so the rerun shows the same code); it is removed once you are signed in or the code ends. The folder can be moved with `XFA_CONFIG_DIR`.
+Stored at `~/.xlsx-for-ai/config.json`. Created when you sign in. Beside it, `pending-login.json` holds a sign-in that was started and is waiting for your approval (so the rerun shows the same code); it is removed once you are signed in or the code ends. The folder can be moved with `XFA_CONFIG_DIR`.
 
 ```json
 {

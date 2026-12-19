@@ -19,7 +19,7 @@ This means: **workbook bytes leave your machine and travel to our server for eve
 For every tool call, the client sends:
 
 - **File bytes** (base64-encoded) — the xlsx file your agent asked to process.
-- **client_id** — an identifier issued when you sign in. From version 4.1.0 it is linked to the account you sign in with (email link or Google). Keys created by earlier versions are anonymous and not linked to an email address.
+- **client_id** — only if you have signed in: an identifier issued when you sign in. From version 4.1.0 it is linked to the account you sign in with (email link or Google). Keys created by earlier versions are anonymous and not linked to an email address. With no sign-in no client_id is sent, and the package sends no identifier of its own; from version 4.4.0 each call names the software (`xlsx-for-ai-mcp`) in a request header, also with `XFA_PRIVACY=strict`: it names the package, not the person.
 - **Platform and version** — e.g., `darwin-arm64`, `2.0.0`. Used for compatibility telemetry.
 - **Tool name and options** — which tool you called and the parameters you passed (sheet name, format, etc.).
 
@@ -46,7 +46,7 @@ File bytes are processed in memory for the request.
 
 **When part of a file goes to an AI model.** A few tools ask an AI model (Anthropic's Claude API) for help and send it only the part of the file that job needs: `xlsx_pii_scan` and `xlsx_redact` send short candidate text strings to find names and addresses; the Shopify import tools and the import converter send column headers and a few sample values per column to match columns to the target format. No other tool sends file contents to anyone, except tools you point at a destination (such as `xlsx_post_slack` or `xlsx_post_teams`), which send what you ask them to send.
 
-**Audit log:** we log the following per request: timestamp, client_id, endpoint, file size (bytes), sheet count, structural fingerprints (formula count, sheet dimensions, feature flags like "uses_LAMBDA"), error class (if any), latency, and which hardening checks ran. We do not log cell values, formula text, row data, or any representation of workbook content.
+**Audit log:** we log the following per request: timestamp, client_id (none if you did not sign in), endpoint, file size (bytes), sheet count, structural fingerprints (formula count, sheet dimensions, feature flags like "uses_LAMBDA"), error class (if any), latency, and which hardening checks ran. We do not log cell values, formula text, row data, or any representation of workbook content.
 
 ---
 
@@ -56,7 +56,9 @@ From version 4.1.0 the client signs in with the OAuth device flow: `xlsx-for-ai 
 
 Versions before 4.1.0 registered anonymously: the server issued a random client ID and key with no email or other identifying information. Those keys keep working during the transition; the server marks their responses with a sunset notice naming the cutoff date.
 
-**To sign out on a machine:** remove the config file. The next use will ask you to sign in again.
+You do not have to sign in to get an answer (editors and desktop apps, from version 4.4.0).
+
+**To sign out on a machine:** remove the config file. The next tool that needs a sign-in will ask for one; everything else keeps working without.
 
 ```bash
 rm ~/.xlsx-for-ai/config.json

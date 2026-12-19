@@ -14,7 +14,7 @@ link shared as "anyone with the link can view") can go in the same file path fie
 reads it. If a link fails, ask the user to download the file (in Google Sheets: File, Download, Microsoft Excel)
 and give you its path.
 
-First use: the first tool call answers with a sign-in link and a short code. Show both to the user exactly, ask them
-to open the link and approve, then call the tool again.
+No sign-in is needed to get an answer. If a tool answers with a sign-in link and a short code, show both to the user
+exactly, ask them to open the link and approve, then call the tool again.
 
 If a tool answers with an error, it says what went wrong and what to do: tell the user in plain words.
