@@ -311,7 +311,9 @@ test('a pipe named like a spreadsheet is refused in plain words and never opened
     assert.notEqual(r, 'HUNG', 'the program hangs on a pipe');
     assert.equal(r.isError, true);
     assert.ok(r.text.trim().length > 0);
-    assert.doesNotMatch(r.text, /something went wrong|unreachable|ENXIO|EAGAIN|Error:/i);
+    assert.doesNotMatch(r.text, /something went wrong|unreachable|ENXIO|EAGAIN/i);
+    assert.doesNotMatch(r.text, /\b[A-Z][A-Za-z]*Error:/, 'no raw error class');
+    assert.match(r.text, /not a regular file/, 'the plain words');
     assert.equal(c.stub.state.links.length, 0, 'nothing was asked for or sent');
     assert.equal(c.stub.state.tools.length, 0);
   });
