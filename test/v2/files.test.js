@@ -29,6 +29,7 @@ const list = (c, f) => c.call('xlsx_list_sheets', { file_path: f.path });
 const sent = (stub) => stub.state.requests.filter((r) => !r.url.startsWith('/api/v1/tools/list'));
 // A saved result: asserts it is there first, so a missing file is a failed assertion.
 const saved = (p, enc) => { assert.ok(fs.existsSync(p), `nothing was saved at ${p}`); return fs.readFileSync(p, enc); };
+const handleOf = (stub, i) => { assert.ok(stub.state.links[i], 'no upload link was asked for'); return stub.state.links[i].handle; };
 const resolvedShas = (stub) => stub.state.tools.map((t) => t.resolved.map((r) => r.sha).join());
 
 // ---- sending ---------------------------------------------------------------------------------------------
@@ -80,6 +81,7 @@ test('strict privacy: the same file twice goes up twice, and the link is asked f
   }, { env: { XFA_PRIVACY: 'strict' } });
   await session(async (c) => {
     await list(c, makeFile(c.dir, 'a.csv', 'not-strict'));
+    assert.ok(c.stub.state.links[0], 'no upload link was asked for');
     assert.equal(c.stub.state.links[0].headers['x-xfa-privacy'], undefined);
   });
 });
@@ -219,7 +221,7 @@ test('signed in: copies are given back when a command ends; with no account noth
     const r = await runCli(stub, [f.path, '--json']);
     assert.equal(r.code, 0, r.stderr);
     assert.equal(stub.state.releases.length, 1);
-    assert.equal(stub.state.releases[0], stub.state.links[0].handle);
+    assert.equal(stub.state.releases[0], handleOf(stub, 0));
     assert.ok(stub.state.events.indexOf(`release ${stub.state.releases[0]}`) > stub.state.events.indexOf('tool xlsx_read'));
   } finally { await stub.close(); }
   await session(async (c) => {
@@ -233,7 +235,7 @@ test('signed in: over 300 MB held, the oldest is given back, and never one in us
     const a = sparse(c.dir, 'a.csv', 160, 'old'); const b = sparse(c.dir, 'b.csv', 160, 'new');
     await list(c, a);
     assert.deepEqual(c.stub.state.releases, []);
-    const h1 = c.stub.state.links[0].handle;
+    const h1 = handleOf(c.stub, 0);
     await list(c, b);
     assert.deepEqual(c.stub.state.releases, [h1], 'the oldest went back, the newest stayed');
   }, { signedIn: true });
@@ -242,7 +244,7 @@ test('signed in: over 300 MB held, the oldest is given back, and never one in us
     c.stub.cfg.toolDelayOnce = 12000; // only the first call is slow
     const first = list(c, a);
     while (c.stub.state.tools.length < 1) await sleep(50);
-    const h1 = c.stub.state.links[0].handle;
+    const h1 = handleOf(c.stub, 0);
     await list(c, b);
     assert.ok(!c.stub.state.releases.includes(h1), 'a file a call is using is not given back');
     await first;
@@ -256,7 +258,7 @@ test('a full store: everything not in use is given back, then one more try; stil
     c.stub.cfg.fullOnce = true;
     const r = await list(c, f);
     assert.notEqual(r.isError, true, r.text);
-    assert.deepEqual(c.stub.state.releases, [c.stub.state.links[0].handle]);
+    assert.deepEqual(c.stub.state.releases, [handleOf(c.stub, 0)]);
   }, { signedIn: true });
   await session(async (c) => {
     c.stub.cfg.fullOnce = true; c.stub.cfg.stuck = true;
