@@ -39,6 +39,12 @@ function startStub() {
         res.end(JSON.stringify({ tools: liveList() }));
         return;
       }
+      // XLS-12767: a file goes to an upload link first; only the tool calls are recorded.
+      if (req.url === '/api/v1/tools/xlsx_upload_link') {
+        res.end(JSON.stringify({ content: [{ type: 'text', text: 'link' }], _meta: { upload_url: `http://127.0.0.1:${srv.address().port}/u/t${calls.length}`, file_handle: 'h1' } }));
+        return;
+      }
+      if (req.url.startsWith('/u/')) { res.end('{"ok":true,"complete":true}'); return; }
       const m = req.url.match(/^\/api\/v1\/tools\/([a-z_]+)$/);
       if (req.method === 'POST' && m) {
         let body = {};
@@ -101,18 +107,21 @@ test('running server: a live option and a live required argument are listed, che
     assert.ok(ups && ups.inputSchema.properties.new_opt, 'the live option is listed');
     assert.ok(tools.find((t) => t.name === 'csv_check').inputSchema.required.includes('new_req'), 'the live required argument is listed');
 
+    const csv = path.join(cfg, 'a.csv'); fs.writeFileSync(csv, 'a,b\n1,2\n');
     // A call that carries a file and the live option: the option reaches the service.
-    const r1 = await rpc('tools/call', { name: 'shopify_ups_feed', arguments: { file_b64: 'Zg==', new_opt: 'kept' } });
+    const r1 = await rpc('tools/call', { name: 'shopify_ups_feed', arguments: { file_path: csv, new_opt: 'kept' } });
     assert.ok(!r1.result.isError, JSON.stringify(r1.result).slice(0, 300));
     const upsCall = calls.find((c) => c.tool === 'shopify_ups_feed');
     assert.ok(upsCall, 'the call reached the service');
     assert.equal(upsCall.body.new_opt, 'kept', 'the live option was delivered, not filtered out');
+    assert.equal(upsCall.body.file_handle, 'h1', 'the file went up, the call carries its handle');
+    assert.ok(!('file_b64' in upsCall.body), 'no packed text');
 
     // The live required argument is enforced locally, and delivered when given.
-    const r2 = await rpc('tools/call', { name: 'csv_check', arguments: { file_b64: 'Zg==' } });
+    const r2 = await rpc('tools/call', { name: 'csv_check', arguments: { file_path: csv } });
     assert.ok(r2.result.isError, 'a call without the live required argument is refused');
     assert.ok(!calls.some((c) => c.tool === 'csv_check'), 'the refused call never reached the service');
-    const r3 = await rpc('tools/call', { name: 'csv_check', arguments: { file_b64: 'Zg==', new_req: 'v' } });
+    const r3 = await rpc('tools/call', { name: 'csv_check', arguments: { file_path: csv, new_req: 'v' } });
     assert.ok(!r3.result.isError, JSON.stringify(r3.result).slice(0, 300));
     assert.equal(calls.find((c) => c.tool === 'csv_check').body.new_req, 'v', 'the live required argument was delivered');
   } finally {

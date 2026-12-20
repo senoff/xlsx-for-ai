@@ -9,6 +9,5 @@
   "xlsx_post_slack",
   "xlsx_post_teams",
   "xlsx_read_handle",
-  "xlsx_session_set_validations",
-  "xlsx_upload_link"
+  "xlsx_session_set_validations"
 ]

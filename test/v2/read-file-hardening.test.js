@@ -6,11 +6,11 @@
 // "request failed".
 //
 // Coverage:
-//   1. Unit — readFileToBase64 throws FILE_TOO_LARGE on an over-cap file
+//   1. Unit — openSpreadsheet throws FILE_TOO_LARGE on an over-cap file
 //      (the size check fires BEFORE the buffer is allocated: this IS the
 //      not-OOM proof) and round-trips a small file with no false positive.
 //   2. MCP entrypoint — dispatchTool('xlsx_doctor', {file_path}) surfaces the
-//      SAME FILE_TOO_LARGE code (real dispatch → fileToB64 → readFileToBase64).
+//      SAME FILE_TOO_LARGE code (real dispatch → the one sender → openSpreadsheet).
 //   3. CLI entrypoint — a spawned `index.js <bigfile>` exits non-zero with the
 //      friendly cap message on stderr. The cap fires client-side before any API
 //      call, so this runs even under CI (registration is skipped).
@@ -30,7 +30,8 @@ const { spawnSync } = require('node:child_process');
 // in its own process, so this env set is local to this file.
 process.env.XFA_MAX_FILE_MB = '1';
 
-const { readFileToBase64 } = require('../../lib/read-file');
+// XLS-12767: the one reader hands back the open file (checked the same way), not packed text.
+const { openSpreadsheet } = require('../../lib/read-file');
 
 const INDEX = path.join(__dirname, '..', '..', 'index.js');
 
@@ -54,10 +55,11 @@ after(() => {
 
 // --- 1. unit ---------------------------------------------------------------
 
-test('readFileToBase64: over-cap file throws FILE_TOO_LARGE (not OOM)', () => {
+test('openSpreadsheet: over-cap file throws FILE_TOO_LARGE (not OOM)', () => {
+  assert.equal(typeof openSpreadsheet, 'function', 'lib/read-file.js exports openSpreadsheet');
   let caught;
   try {
-    readFileToBase64(bigFile);
+    openSpreadsheet(bigFile);
   } catch (err) {
     caught = err;
   }
@@ -66,13 +68,17 @@ test('readFileToBase64: over-cap file throws FILE_TOO_LARGE (not OOM)', () => {
   assert.match(caught.message, /exceeds the 1 MB limit/);
 });
 
-test('readFileToBase64: a small allowed file round-trips with no false positive', () => {
-  const b64 = readFileToBase64(smallFile);
-  assert.equal(typeof b64, 'string');
-  assert.equal(Buffer.from(b64, 'base64').toString('utf8'), 'hello-xls815');
+test('openSpreadsheet: a small allowed file round-trips with no false positive', () => {
+  assert.equal(typeof openSpreadsheet, 'function', 'lib/read-file.js exports openSpreadsheet');
+  const f = openSpreadsheet(smallFile);
+  try {
+    assert.equal(typeof f, 'object', 'the open file, never packed text');
+    assert.equal(Number(f.size), 'hello-xls815'.length);
+  } finally { if (f && typeof f.close === 'function') f.close(); }
 });
 
-test('readFileToBase64: an allowed-extension symlink is refused (allowlist bypass closed)', () => {
+test('openSpreadsheet: an allowed-extension symlink is refused (allowlist bypass closed)', () => {
+  assert.equal(typeof openSpreadsheet, 'function', 'lib/read-file.js exports openSpreadsheet');
   // A symlink named with an allowed extension pointing at any target must be
   // rejected via the explicit lstat check — on EVERY platform, not only where
   // O_NOFOLLOW is defined. This is the HIGH finding's regression guard.
@@ -87,7 +93,7 @@ test('readFileToBase64: an allowed-extension symlink is refused (allowlist bypas
   }
   let caught;
   try {
-    readFileToBase64(evil);
+    openSpreadsheet(evil);
   } catch (e) {
     caught = e;
   }

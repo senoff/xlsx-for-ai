@@ -514,7 +514,8 @@ async function withFileServer(fn) {
   const base = `http://127.0.0.1:${server.address().port}`;
   try { await fn(base); } finally { await new Promise((r) => server.close(r)); }
 }
-const sentFile = (stub) => stub.state.toolBodies.map((b) => b && b.file_b64).filter(Boolean);
+// XLS-12767: the file goes up as raw bytes to an upload link; the stub keeps what each tool call's handle names.
+const sentFile = (stub) => stub.sentFiles.filter((a) => a.length).map((a) => a[0].toString('base64'));
 
 test('B2-11: terminal, a link to a spreadsheet is downloaded and read; the bytes sent are the bytes served', async () => {
   await withFileServer(async (base) => {
