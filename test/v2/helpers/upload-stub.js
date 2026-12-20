@@ -19,6 +19,7 @@
  *                     line; {dropReply: true}  take the part, then drop the line with no answer;
  *                     {status, body}  answer this and keep nothing; {redirect: url}  answer 307
  *   stub.faults.tool  same, per tool call: {status, body}
+ *   stub.cfg.releaseDelayMs  the release call answers this many ms late
  *   stub.cfg.fullOnce the next completing PUT answers 507 storage_full until a release arrives
  *   stub.cfg.linkHost the link names this host (the package must still stay on our address)
  *   stub.reply(tool, {text, file, where})  where: 'meta' (default), 'executed' or 'top'
@@ -91,6 +92,7 @@ async function startUploadStub() {
       if (url === '/api/v1/cache/release') {
         if (!auth) return send(401, { error: { code: 'unauthorized', message: 'no key' } });
         const h = JSON.parse(body.toString()).handle;
+        if (cfg.releaseDelayMs) { state.events.push(`release-slow ${h}`); return setTimeout(() => { state.releases.push(h); state.events.push(`release ${h}`); send(200, { released: state.handles.delete(h) }); }, cfg.releaseDelayMs); }
         state.releases.push(h); state.events.push(`release ${h}`); if (!cfg.stuck) cfg.full = 0;
         return send(200, { released: state.handles.delete(h) });
       }
@@ -107,8 +109,22 @@ async function startUploadStub() {
       if (fault && fault.status) return send(fault.status, fault.body || {}, fault.headers || {});
       const m = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(req.headers['content-range'] || '');
       const start = m ? Number(m[1]) : 0; const total = m ? Number(m[3]) : body.length;
-      if (start !== u.offset && !(start + body.length === u.total && u.offset >= u.total)) return send(400, { error: 'bad_content_range', message: 'Start at the offset.' }, { 'Upload-Offset': String(u.offset) });
-      if (!u.done && start === u.offset) { u.hash.update(body); u.offset += body.length; u.total = total; }
+      // The answers below are copied from the live server (xlsx-for-ai-server, src/mcp/upload-link.ts),
+      // words and codes as they are.
+      const HINT = 'HEAD the upload link to read Upload-Offset, then send from there.';
+      const off = () => ({ 'Upload-Offset': String(u.offset) });
+      if (m && !u.done && start > u.offset) {
+        return send(416, { error: 'range_gap', message: `Bytes before ${start} have not arrived. ${HINT}`, offset: u.offset }, off());
+      }
+      let kept = body; // bytes below the offset are already held: only the rest is new
+      if (m && !u.done && start < u.offset) kept = body.subarray(Math.min(body.length, u.offset - start));
+      const want = m ? Number(m[2]) - start + 1 : body.length;
+      if (m && !cut && body.length > want) return send(400, { error: 'range_body_mismatch', message: 'The body is longer than its Content-Range.', offset: u.offset }, off());
+      if (!u.done && start <= u.offset) { u.hash.update(kept); u.offset += kept.length; u.total = total; }
+      if (m && !cut && body.length < want) {
+        state.events.push(`put ${u.handle} ${start}-${start + body.length - 1}/${total} short`);
+        return send(400, { error: 'range_body_mismatch', message: `The body is shorter than its Content-Range; ${body.length} bytes kept. ${HINT}`, offset: u.offset }, off());
+      }
       state.events.push(`put ${u.handle} ${start}-${start + body.length - 1}/${total}${cut ? ' cut' : ''}`);
       if (cfg.onPut) cfg.onPut(state.puts.length, u);
       if (cut) return req.destroy();

@@ -14,7 +14,7 @@ const path = require('node:path');
 
 const { startUploadStub } = require('./helpers/upload-stub');
 const { withMcp, runCli, makeFile, tmpdir } = require('./helpers/run-package');
-const { ROWS, FILE_TOOLS, GENERATED_FLOOR_TOOLS, GENERATED_FLOOR_ANNOTATIONS } = require('./helpers/tool-rows');
+const { ROWS, FILE_TOOLS, EXCEPTIONS, GENERATED_FLOOR_TOOLS, GENERATED_FLOOR_ANNOTATIONS } = require('./helpers/tool-rows');
 
 const MB = 1048576;
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
@@ -334,6 +334,9 @@ test('the tool lists show file_path, and out_path only where the tool gives a fi
         assert.ok('file_path' in props, `${n}: no file_path`);
         assert.ok(!('file_b64' in props) && !('file' in props), `${n}: still shows packed input`);
         assert.equal('out_path' in props, GENERATED_FLOOR_ANNOTATIONS[n].readOnlyHint === false, `${n}: out_path`);
+      } else if (EXCEPTIONS.has(n)) { // round 2, ruling point 3: the catalog imports show out_path (their input stays JSON text)
+        assert.ok('out_path' in props, `${n}: no out_path`);
+        assert.ok(!('file_path' in props), `${n}: gets no file`);
       } else assert.ok(!('out_path' in props) && !('file_path' in props), `${n}: gets no file or save place`);
     }
     assert.ok('base_file_path' in tools.find((x) => x.name === 'xlsx_write').inputSchema.properties);
