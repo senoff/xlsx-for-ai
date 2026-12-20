@@ -15,9 +15,9 @@ The 1.5.x line stays maintained on `main` — existing users keep working withou
 ## [4.5.0]
 
 - Big files work: a file on your computer of any size the service accepts is sent up through an upload link, so it no longer has to fit in one request (XLS-12767).
-- A result you ask to save is saved. When you give a save place (`out_path`), the file lands there, for every tool that returns a file.
-- A save place spelled another way (`outPath`, `Out_Path`, in `options`) or a local file path in the wrong place is understood, or you are told what to change. It is no longer sent to the service in silence (XLS-12795). This covers a save place or local file spelled or placed wrongly. It does not cover a path hidden under a name we do not know deep inside a tool's own data, or a path typed into a text, number or yes/no setting.
-- The copy we hold is given back: a file the package downloads from a link is kept as a temporary copy, and that copy is now removed every time the command ends, including an early stop or an error (XLS-12767).
+- A result you ask to save is saved. Give a save place (`out_path`) and the file is written there. Not yet: converting to csv, tsv or json gives the text in the answer, writes no file, and says so.
+- If you spell the save place another way (`outPath`, `Out_Path`, or inside `options`), it is understood. If a save place or local file path is somewhere we cannot use it, you are told what to change and nothing is sent (XLS-12795). Not caught: a path under an unknown name deep inside a tool's own data, or typed into a text, number or yes/no setting.
+- The copy we hold is given back. When you give a link, the package downloads a temporary copy of the file. That copy is now removed when the command finishes or fails. If you stop the command yourself (Ctrl-C), it can stay in your temp folder (XLS-12767).
 - The tool list built into the package now shows the settings the service takes today, including `file_url`, `file_handle` and `file_text` on the check and privacy tools (XLS-12795).
 
 ## [4.4.0]

@@ -722,6 +722,19 @@ test('review: server.json top-level version matches package.json', () => {
   assert.equal(srv.packages[0].version, pkg.version);
 });
 
+test('review: every file that carries the version matches package.json', () => {
+  const read = (f) => JSON.parse(fs.readFileSync(path.join(ROOT, f), 'utf8'));
+  const v = read('package.json').version;
+  const lock = read('package-lock.json');
+  const gem = read('gemini-extension.json');
+  assert.equal(lock.version, v, 'package-lock.json top');
+  assert.equal(lock.packages[''].version, v, 'package-lock.json packages[""]');
+  assert.equal(gem.version, v, 'gemini-extension.json version');
+  const pins = JSON.stringify(gem).match(/xlsx-for-ai@[0-9][^"]*/g) || [];
+  assert.ok(pins.length > 0, 'gemini-extension.json pins the package');
+  for (const pin of pins) assert.equal(pin, 'xlsx-for-ai@' + v, 'gemini-extension.json pin');
+});
+
 test('review: XFA_NONINTERACTIVE=1 is not interactive even where a terminal is attached', () => {
   const saved = process.env.XFA_NONINTERACTIVE;
   const tty = (v) => {
