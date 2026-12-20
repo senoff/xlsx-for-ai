@@ -897,6 +897,8 @@ In automated runs (CI), and in any run where you set `XFA_NONINTERACTIVE=1`, not
 
 **Links work too.** Besides a file saved on your computer, you can pass a link in the file path field: a public web link, or a Google Sheets or Drive link shared as "anyone with the link can view". The server downloads it and reads it. If a link cannot be opened, download the file and give its path.
 
+**Saving a result.** Give a save place (`out_path`) and the file is saved there. Converting to csv, tsv or json does not save a file yet; the text comes back in the answer. If you spell the save place another way, or put it in the wrong place, the package either understands it or tells you what to change and sends nothing. This covers a save place or a local file spelled or placed wrongly; a path hidden under an unknown name inside a tool's own data, or typed into a text, number or yes/no setting, is not caught. Large files work: the package sends a file from your computer through an upload link, up to the limits above.
+
 **Running in Docker.** No account is needed: the first request is answered. If you sign in, your key is stored in the container at `/home/node/.xlsx-for-ai`, so mount a volume there to keep it between runs, for example `-v xfa-config:/home/node/.xlsx-for-ai`.
 
 Keys minted by versions before 4.1.0 keep working for now. When the service marks a key as one that will stop, the tool result says so in plain words; no date is promised here.

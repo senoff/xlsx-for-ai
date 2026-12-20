@@ -514,7 +514,8 @@ async function withFileServer(fn) {
   const base = `http://127.0.0.1:${server.address().port}`;
   try { await fn(base); } finally { await new Promise((r) => server.close(r)); }
 }
-const sentFile = (stub) => stub.state.toolBodies.map((b) => b && b.file_b64).filter(Boolean);
+// XLS-12767: the file goes up as raw bytes to an upload link; the stub keeps what each tool call's handle names.
+const sentFile = (stub) => stub.sentFiles.filter((a) => a.length).map((a) => a[0].toString('base64'));
 
 test('B2-11: terminal, a link to a spreadsheet is downloaded and read; the bytes sent are the bytes served', async () => {
   await withFileServer(async (base) => {
@@ -719,6 +720,19 @@ test('review: server.json top-level version matches package.json', () => {
   const srv = JSON.parse(fs.readFileSync(path.join(ROOT, 'server.json'), 'utf8'));
   assert.equal(srv.version, pkg.version);
   assert.equal(srv.packages[0].version, pkg.version);
+});
+
+test('review: every file that carries the version matches package.json', () => {
+  const read = (f) => JSON.parse(fs.readFileSync(path.join(ROOT, f), 'utf8'));
+  const v = read('package.json').version;
+  const lock = read('package-lock.json');
+  const gem = read('gemini-extension.json');
+  assert.equal(lock.version, v, 'package-lock.json top');
+  assert.equal(lock.packages[''].version, v, 'package-lock.json packages[""]');
+  assert.equal(gem.version, v, 'gemini-extension.json version');
+  const pins = JSON.stringify(gem).match(/xlsx-for-ai@[0-9][^"]*/g) || [];
+  assert.ok(pins.length > 0, 'gemini-extension.json pins the package');
+  for (const pin of pins) assert.equal(pin, 'xlsx-for-ai@' + v, 'gemini-extension.json pin');
 });
 
 test('review: XFA_NONINTERACTIVE=1 is not interactive even where a terminal is attached', () => {

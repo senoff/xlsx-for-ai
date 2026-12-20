@@ -22,6 +22,13 @@ before(async () => {
     let raw = '';
     req.on('data', (d) => (raw += d));
     req.on('end', () => {
+      // XLS-12767: the file goes up to an upload link first; only the tool call is the body this test reads.
+      if (req.url.endsWith('/xlsx_upload_link')) {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        return res.end(JSON.stringify({ content: [{ text: 'link' }], _meta: { upload_url: `http://127.0.0.1:${port}/u/t`, file_handle: 'h1' } }));
+      }
+      if (req.url === '/api/v1/cache/release') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end('{"released":true}'); } // signed in: the copy is given back
+      if (req.url.startsWith('/u/')) { res.writeHead(200, { 'content-type': 'application/json' }); return res.end('{"ok":true,"complete":true}'); }
       try { lastBody = JSON.parse(raw); } catch (_) { lastBody = null; }
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ content: [{ text: 'FIRST-SHEET-OUTPUT' }] }));

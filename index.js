@@ -20,11 +20,12 @@ const fs   = require('fs');
 const path = require('path');
 
 const { ensureRegistered, isCiEnvironment } = require('./lib/register');
-const { callTool, sunsetSignal } = require('./lib/client');
+const { sunsetSignal } = require('./lib/client');
+const { runTool: callTool, releaseAll, packedResult } = require('./lib/files');
 const { SUNSET_NOTICE_CLI } = require('./lib/notices');
 const { updateNotice } = require('./lib/auto-upgrade');
 const { surface4xx, surface5xx, scrubSensitive, surfaceAutomated401 } = require('./lib/inline-4xx');
-const { readFileToBase64, looksLikeLink, LINK_NOT_SUPPORTED_MESSAGE, fileTooLargeSentence } = require('./lib/read-file');
+const { looksLikeLink, LINK_NOT_SUPPORTED_MESSAGE, fileTooLargeSentence } = require('./lib/read-file');
 const { downloadLink, linkFailedSentence } = require('./lib/fetch-link');
 const {
   telemetryStatus,
@@ -80,8 +81,7 @@ function parseArgs(argv) {
 // ---------------------------------------------------------------------------
 
 async function runClean(opts, absPath) {
-  const fileB64 = readFileToBase64(absPath);
-  const body = { file_b64: fileB64, mode: opts.execute ? 'execute' : 'diagnose' };
+  const body = { file_path: absPath, mode: opts.execute ? 'execute' : 'diagnose' };
   if (opts.sheet) body.sheets = [opts.sheet];
   if (opts.detectors) body.detectors = opts.detectors.split(',').map((s) => s.trim()).filter(Boolean);
 
@@ -90,6 +90,7 @@ async function runClean(opts, absPath) {
     result = await callTool('xlsx_data_clean', body);
   } catch (err) {
     process.stderr.write(friendlyCliError('xlsx-for-ai --clean', err) + '\n');
+    await releaseAll();
     process.exit(exitCodeFor(err));
   }
 
@@ -113,7 +114,7 @@ async function runClean(opts, absPath) {
   // (caught by gpt-5 pre-push run 2): the earlier lastIndexOf('/')
   // shortcut broke on Windows backslash paths + on directories with
   // dots in the name. path.parse handles both.
-  if (opts.execute && meta.file_b64) {
+  if (opts.execute && packedResult(result)) {
     let outPath = process.env.XFA_CLEAN_OUT;
     if (!outPath) {
       const parsed = path.parse(absPath);
@@ -121,17 +122,17 @@ async function runClean(opts, absPath) {
     }
     if (path.resolve(outPath) === path.resolve(absPath)) {
       process.stderr.write('xlsx-for-ai --clean: refusing to overwrite source; set XFA_CLEAN_OUT to an explicit output path\n');
-      process.exit(1);
+      await releaseAll(); process.exit(1);
     }
     try {
-      fs.writeFileSync(outPath, Buffer.from(meta.file_b64, 'base64'));
+      fs.writeFileSync(outPath, Buffer.from(packedResult(result), 'base64'));
       process.stderr.write(`Cleaned file written to: ${outPath}\n`);
     } catch (e) {
       // Caught by gpt-5 pre-push run 2: writeFileSync throws on
       // missing directory / permissions / disk-full. Wrap so the
       // user sees a clear error + exit code, not a stack trace.
       process.stderr.write(`xlsx-for-ai --clean: failed to write ${outPath}: ${e.message}\n`);
-      process.exit(1);
+      await releaseAll(); process.exit(1);
     }
   }
 }
@@ -181,6 +182,7 @@ function metaForStdout(meta) {
 // tokens, keys, emails and file paths masked.
 function friendlyCliError(prefix, err) {
   const code = err && err.code;
+  if (err && err.userMessage) return `${prefix}: ${err.userMessage}`;
   const showRaw = process.env.XFA_DEBUG === '1';
   const base = (() => {
     switch (code) {
@@ -209,6 +211,7 @@ function friendlyCliError(prefix, err) {
         // of repeating "Invalid or missing API key" (B2-8).
         if (Number(err.status) === 401) return surfaceAutomated401(prefix);
         return surface4xx(prefix, err);
+      case 'EMPTY_FILE':            return `${prefix}: this file is empty.`;
       case 'LINK_NOT_SUPPORTED':    return `${prefix}: ${LINK_NOT_SUPPORTED_MESSAGE}`;
       case 'LINK_FETCH_FAILED':
       case 'LINK_NOT_SPREADSHEET':  return `${prefix}: ${linkFailedSentence(err)}`;
@@ -398,13 +401,12 @@ async function runHealSubcommand(rest) {
   }
 
   await ensureRegistered();
-  const fileB64 = readFileToBase64(filePath);
 
   // ---- diagnose path -----------------------------------------------------
   if (diagnoseOnly) {
     let result;
     try {
-      result = await callTool('xlsx_healer_diagnose', { file_b64: fileB64 });
+      result = await callTool('xlsx_healer_diagnose', { file_path: filePath });
     } catch (err) {
       // friendlyCliError (defined above in this file) maps known
       // API error codes to short canned messages — raw err.message
@@ -413,6 +415,7 @@ async function runHealSubcommand(rest) {
       // terminal or CI logs by default. Same sanitization shape
       // the other subcommands use for API failures.
       process.stderr.write(friendlyCliError('xlsx-for-ai heal --diagnose-only', err) + '\n');
+      await releaseAll();
       process.exit(exitCodeFor(err));
     }
     const meta = (result && result._meta) || {};
@@ -436,7 +439,7 @@ async function runHealSubcommand(rest) {
     const intentParams = {};
     if (intentFrom) intentParams.from = intentFrom;
     if (intentTo)   intentParams.to   = intentTo;
-    const body = { file_b64: fileB64, intent, mode };
+    const body = { file_path: filePath, intent, mode };
     if (Object.keys(intentParams).length > 0) body.intent_params = intentParams;
     if (mode === 'in_place') body.confirm = true;
     healLabel = `--intent ${intent}`;
@@ -444,6 +447,7 @@ async function runHealSubcommand(rest) {
       result = await callTool('xlsx_healer_intent', body);
     } catch (err) {
       process.stderr.write(friendlyCliError(`xlsx-for-ai heal ${healLabel}`, err) + '\n');
+      await releaseAll();
       process.exit(exitCodeFor(err));
     }
   } else {
@@ -461,7 +465,7 @@ async function runHealSubcommand(rest) {
       }
     }
 
-    const body = { file_b64: fileB64, operation, cure_params: cureParams, mode };
+    const body = { file_path: filePath, operation, cure_params: cureParams, mode };
     if (mode === 'in_place') body.confirm = true;
     healLabel = `--operation ${operation}`;
     try {
@@ -471,6 +475,7 @@ async function runHealSubcommand(rest) {
       // (above) maps known codes to canned messages; raw err.message
       // only surfaces with XFA_DEBUG=1 for incident triage.
       process.stderr.write(friendlyCliError(`xlsx-for-ai heal ${healLabel}`, err) + '\n');
+      await releaseAll();
       process.exit(exitCodeFor(err));
     }
   }
@@ -482,7 +487,7 @@ async function runHealSubcommand(rest) {
   // still receives the cured bytes here (we'd overwrite the input
   // file). Refuse to overwrite the source unless the caller passed
   // --out explicitly.
-  if (meta.file_b64) {
+  if (packedResult(result)) {
     let resolvedOut = outPath;
     if (!resolvedOut) {
       const parsed = path.parse(filePath);
@@ -493,13 +498,13 @@ async function runHealSubcommand(rest) {
       process.stderr.write(
         'xlsx-for-ai heal: refusing to overwrite source — pass --out <other-path> or --mode in_place\n',
       );
-      process.exit(2);
+      await releaseAll(); process.exit(2);
     }
     try {
-      fs.writeFileSync(resolvedOut, Buffer.from(meta.file_b64, 'base64'));
+      fs.writeFileSync(resolvedOut, Buffer.from(packedResult(result), 'base64'));
     } catch (e) {
       process.stderr.write(`xlsx-for-ai heal: failed to write ${resolvedOut}: ${e.message}\n`);
-      process.exit(4);
+      await releaseAll(); process.exit(4);
     }
     process.stderr.write(`Wrote ${resolvedOut}\n`);
   }
@@ -525,7 +530,6 @@ async function runStampSubcommand(subcmd, rest) {
     process.exit(4);
   }
   await ensureRegistered();
-  const fileB64 = readFileToBase64(filePath);
 
   if (subcmd === 'stamp') {
     let checksPath = null, outPath = null, supervisor = null;
@@ -539,7 +543,7 @@ async function runStampSubcommand(subcmd, rest) {
       else { process.stderr.write(`Unknown flag: ${a}\n`); process.exit(2); }
     }
     if (!checksPath) { process.stderr.write('--checks <file.json> is required for stamp\n'); process.exit(2); }
-    const body = { file_b64: fileB64, checks: loadChecksFile(checksPath) };
+    const body = { file_path: filePath, checks: loadChecksFile(checksPath) };
     if (excludeSheets.length) body.exclude_sheets = excludeSheets;
     if (supervisor) body.generated_by = { npm: 'xlsx-for-ai@' + require('./package.json').version, supervisor };
     const result = await callServerForStamp('xlsx_stamp', body, outPath, filePath, '.stamped.xlsx');
@@ -548,7 +552,7 @@ async function runStampSubcommand(subcmd, rest) {
   }
 
   if (subcmd === 'verify-stamp') {
-    const body = { file_b64: fileB64 };
+    const body = { file_path: filePath };
     const result = await callTool('xlsx_verify_stamp', body);
     const meta = result._meta || {};
     process.stdout.write(JSON.stringify(metaForStdout(meta), null, 2) + '\n');
@@ -583,7 +587,7 @@ async function runStampSubcommand(subcmd, rest) {
       else { process.stderr.write(`Unknown flag: ${a}\n`); process.exit(2); }
     }
     if (!agentName) { process.stderr.write('--agent <name> is required for receipt\n'); process.exit(2); }
-    const body = { file_b64: fileB64, agent: { name: agentName } };
+    const body = { file_path: filePath, agent: { name: agentName } };
     if (displayName)  body.agent.display_name  = displayName;
     if (identityUrl)  body.agent.identity_url  = identityUrl;
     const inputs = {};
@@ -599,7 +603,7 @@ async function runStampSubcommand(subcmd, rest) {
   }
 
   if (subcmd === 'verify-receipt') {
-    const body = { file_b64: fileB64 };
+    const body = { file_path: filePath };
     const result = await callTool('xlsx_verify_receipt', body);
     const meta = result._meta || {};
     process.stdout.write(JSON.stringify(metaForStdout(meta), null, 2) + '\n');
@@ -614,10 +618,11 @@ async function callServerForStamp(tool, body, explicitOutPath, sourcePath, sidec
     result = await callTool(tool, body);
   } catch (err) {
     process.stderr.write(friendlyCliError(`xlsx-for-ai ${tool}`, err) + '\n');
+    await releaseAll();
     process.exit(exitCodeFor(err));
   }
   const meta = result._meta || {};
-  if (!meta.file_b64) return result;
+  if (!packedResult(result)) return result;
   let outPath = explicitOutPath;
   if (!outPath) {
     const parsed = path.parse(sourcePath);
@@ -625,10 +630,10 @@ async function callServerForStamp(tool, body, explicitOutPath, sourcePath, sidec
   }
   if (path.resolve(outPath) === path.resolve(sourcePath)) {
     process.stderr.write(`xlsx-for-ai ${tool}: refusing to overwrite source — pass --out <other-path>\n`);
-    process.exit(2);
+    await releaseAll(); process.exit(2);
   }
-  try { fs.writeFileSync(outPath, Buffer.from(meta.file_b64, 'base64')); }
-  catch (e) { process.stderr.write(`xlsx-for-ai ${tool}: failed to write ${outPath}: ${e.message}\n`); process.exit(4); }
+  try { fs.writeFileSync(outPath, Buffer.from(packedResult(result), 'base64')); }
+  catch (e) { process.stderr.write(`xlsx-for-ai ${tool}: failed to write ${outPath}: ${e.message}\n`); await releaseAll(); process.exit(4); }
   process.stderr.write(`Wrote ${outPath}\n`);
   return result;
 }
@@ -684,10 +689,12 @@ async function main() {
   const argv = process.argv.slice(2);
   if (argv.length > 0 && STAMP_SUBCOMMANDS.has(argv[0])) {
     const code = await runStampSubcommand(argv[0], argv.slice(1));
+    await releaseAll();
     process.exit(code);
   }
   if (argv.length > 0 && HEAL_SUBCOMMANDS.has(argv[0])) {
     const code = await runHealSubcommand(argv.slice(1));
+    await releaseAll();
     process.exit(code);
   }
   if (argv.length > 0 && argv[0] === 'samples') {
@@ -791,12 +798,11 @@ async function main() {
     return;
   }
 
-  const fileB64 = readFileToBase64(absPath);
   // Server format enum is 'md' | 'json' | 'sql'. The legacy CLI default 'text'
   // maps to the server's default (md). Don't send 'text' — server rejects it.
   const apiFormat = opts.format === 'text' ? undefined : opts.format;
   const body = {
-    file_b64: fileB64,
+    file_path: absPath,
     options: { format: apiFormat, evaluate: opts.evaluate },
   };
   // Omit sheet unless --sheet was given: an empty/null sheet name is read by the server as
@@ -808,6 +814,7 @@ async function main() {
     result = await callTool('xlsx_read', body);
   } catch (err) {
     process.stderr.write(friendlyCliError('xlsx-for-ai', err) + '\n');
+    await releaseAll();
     process.exit(exitCodeFor(err));
   }
 
@@ -831,7 +838,8 @@ function printNotices() {
   }
 }
 
-main().catch((err) => {
+main().then(releaseAll).catch(async (err) => {
   process.stderr.write(friendlyCliError('xlsx-for-ai', err) + '\n');
+  await releaseAll();
   process.exit(1);
 });

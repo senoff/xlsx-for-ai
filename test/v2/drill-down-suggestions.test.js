@@ -22,7 +22,21 @@ const fs = require('node:fs');
 const os = require('node:os');
 
 async function withStubServer(handler, run) {
-  const server = http.createServer(handler);
+  // XLS-12767: the file goes up to an upload link before the tool is called; the stub answers that door itself.
+  const server = http.createServer((req, res) => {
+    if (req.url === '/api/v1/tools/xlsx_upload_link') {
+      req.resume();
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ content: [{ type: 'text', text: 'link' }], _meta: { upload_url: `http://127.0.0.1:${server.address().port}/u/t`, file_handle: 'h1' } }));
+      return;
+    }
+    if (req.url.startsWith('/u/')) {
+      req.resume();
+      req.on('end', () => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end('{"ok":true,"complete":true}'); });
+      return;
+    }
+    handler(req, res);
+  });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const port = server.address().port;
   const oldApi = process.env.XLSX_FOR_AI_API;
@@ -41,11 +55,11 @@ async function withStubServer(handler, run) {
   }
 }
 
-// Helper to make a fake xlsx file so fileToB64 doesn't reject the path.
+// Helper to make a fake xlsx file so the reader doesn't reject the path.
 function tempXlsx() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xfa-drill-fixture-'));
   const p = path.join(dir, 'fixture.xlsx');
-  // Minimal-shape ZIP that passes fileToB64's extension + size checks but
+  // Minimal-shape ZIP that passes the reader's extension + size checks but
   // never actually parses — we never let it reach the engine because the
   // stub server returns directly.
   fs.writeFileSync(p, Buffer.from('PK\x03\x04synthetic'));

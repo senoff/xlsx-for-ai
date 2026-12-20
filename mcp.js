@@ -17,13 +17,15 @@ const { CallToolRequestSchema, ListToolsRequestSchema } = require('@modelcontext
 const { ensureRegistered, isCiEnvironment } = require('./lib/register');
 const { signInReply, failureSentence } = require('./lib/mcp-signin');
 const { keyState } = require('./lib/config');
-const { callTool, setMcpClientInfo, setCallerName, sunsetSignal } = require('./lib/client');
-const { resolveCatalog }   = require('./lib/discover');
+const { setMcpClientInfo, setCallerName, sunsetSignal } = require('./lib/client');
+const { runTool, packedResult } = require('./lib/files');
+const { resolveCatalog, localSchema }   = require('./lib/discover');
 const { applyAnnotations, sanitizeForMcp } = require('./lib/annotations');
 const { surface4xx, surface5xx, scrubSensitive, surfaceAutomated401 } = require('./lib/inline-4xx');
-const { readFileToBase64, looksLikeLink, LINK_NOT_SUPPORTED_MESSAGE, fileTooLargeSentence } = require('./lib/read-file');
+const { looksLikeLink, LINK_NOT_SUPPORTED_MESSAGE, fileTooLargeSentence } = require('./lib/read-file');
 const { downloadLink, linkFailedSentence } = require('./lib/fetch-link');
 const { AsyncLocalStorage } = require('async_hooks');
+const { checkArgs, placeInside } = require('./lib/args');
 const { SUNSET_NOTICE_MCP, appendNotice } = require('./lib/notices');
 const { updateNotice } = require('./lib/auto-upgrade');
 const fs                   = require('fs');
@@ -89,6 +91,7 @@ const TOOLS = [
       type: 'object',
       properties: {
         file_path: { type: 'string', description: 'Absolute path to the .xlsx file. Pass the path string AS-IS — do NOT read, open, or base64-encode the file; the client handles all file I/O. The base64 surface in this connector is OUTPUT-only (_meta.file_b64).' },
+        range: { type: 'string' },
         sheet:     { type: 'string', description: 'Limit to one sheet (default: all).' },
       },
       required: ['file_path'],
@@ -195,9 +198,9 @@ const TOOLS = [
           type: 'string',
           description: 'Destination .xlsx path. Required when the caller wants the file saved to disk.',
         },
-        base_file_b64: {
+        base_file_path: {
           type: 'string',
-          description: 'NARROW EXCEPTION — xlsx_write ONLY accepts a base64-encoded base workbook here for edit-in-place. Every OTHER tool in this connector takes a file PATH (`file_path`), not bytes. When omitted, a fresh workbook is created.',
+          description: 'Path to a workbook on this computer to edit. A copy is kept for up to 60 minutes. When omitted, a fresh workbook is created.',
         },
       },
       // out_path is the typical caller's choice but not strictly required —
@@ -222,6 +225,11 @@ const TOOLS = [
       properties: {
         file_path: { type: 'string', description: 'Absolute path to the source .xlsx file. Pass the path string AS-IS — do NOT read, open, or base64-encode the file; the client handles all file I/O.' },
         out_path:  { type: 'string', description: 'Destination for the redacted .xlsx file.' },
+        mode: { enum: ['pii', 'scaffold', 'none'], type: 'string' },
+        strip_comments: { type: 'boolean' },
+        strip_formulas: { type: 'boolean' },
+        strip_macros: { type: 'boolean' },
+        strip_metadata: { type: 'boolean' },
       },
       required: ['file_path', 'out_path'],
     },
@@ -542,6 +550,15 @@ const TOOLS = [
           properties: {
             trailing_threshold: { type: 'integer', minimum: 1, maximum: 100, description: 'Min consecutive noise rows to flag (default 3).' },
             header_scan_depth: { type: 'integer', minimum: 2, maximum: 50, description: 'Rows to scan for header inference (default 10).' },
+            auto_accept_above: { maximum: 1, minimum: 0, type: 'number' },
+            column_roles: { additionalProperties: { enum: ['numeric_measurement', 'categorical', 'identity_pii', 'date', 'free_text'], type: 'string' }, description: 'Caller-forced column roles, keyed "<sheet>!<COL>" where <COL> is a column LETTER (header names are not accepted here).', type: 'object' },
+            date_ratio_threshold: { maximum: 1, minimum: 0, type: 'number' },
+            dedup_compare_columns: { description: 'duplicate_data_row: restrict the duplicate comparison to these columns. Each entry is a column letter ("A", "B", ..., "XFD") or the exact header text of the sheet\'s header row ("Vendor"); header names are matched after trimming and resolved once the header row is found. A name that matches no column, or two columns, is a 400 invalid_option_value that lists the headers seen (use a letter to pick one of two same-named columns). Omit to compare every column.', items: { type: 'string' }, type: 'array' },
+            dedup_ignore_case: { type: 'boolean' },
+            identity_uniqueness_threshold: { maximum: 1, minimum: 0, type: 'number' },
+            impute_fixed_value: { type: 'number' },
+            impute_strategy: { enum: ['mean', 'median', 'mode', 'fixed'], type: 'string' },
+            numeric_ratio_threshold: { maximum: 1, minimum: 0, type: 'number' },
             na_canonical: { type: 'string', description: 'Replacement value for NA tokens. "" (default), "null", "(blank)", or any string.' },
           },
         },
@@ -621,6 +638,7 @@ const TOOLS = [
       type: 'object',
       properties: {
         file_path: { type: 'string', description: 'Absolute path to the .xlsx file. Pass the path string AS-IS — do NOT read, open, or base64-encode the file; the client handles all file I/O. The base64 surface in this connector is OUTPUT-only (_meta.file_b64).' },
+        limit: { maximum: 5000, minimum: 1, type: 'integer' },
         sheet: { type: 'string', description: 'Optional: restrict to a specific sheet.' },
       },
       required: ['file_path'],
@@ -656,6 +674,7 @@ const TOOLS = [
       type: 'object',
       properties: {
         file_path: { type: 'string', description: 'Absolute path to the .xlsx file. Pass the path string AS-IS — do NOT read, open, or base64-encode the file; the client handles all file I/O. The base64 surface in this connector is OUTPUT-only (_meta.file_b64).' },
+        limit: { maximum: 5000, minimum: 1, type: 'integer' },
         sheet: { type: 'string', description: 'Optional: restrict to a specific sheet.' },
       },
       required: ['file_path'],
@@ -674,6 +693,7 @@ const TOOLS = [
       type: 'object',
       properties: {
         file_path: { type: 'string', description: 'Absolute path to the .xlsx file. Pass the path string AS-IS — do NOT read, open, or base64-encode the file; the client handles all file I/O. The base64 surface in this connector is OUTPUT-only (_meta.file_b64).' },
+        limit: { maximum: 5000, minimum: 1, type: 'integer' },
         sheet: { type: 'string', description: 'Optional: restrict to a specific sheet.' },
       },
       required: ['file_path'],
@@ -742,6 +762,7 @@ const TOOLS = [
       type: 'object',
       properties: {
         file_path: { type: 'string', description: 'Absolute path to the .xlsx file. Pass the path string AS-IS — do NOT read, open, or base64-encode the file; the client handles all file I/O. The base64 surface in this connector is OUTPUT-only (_meta.file_b64).' },
+        limit: { maximum: 5000, minimum: 1, type: 'integer' },
         sheet: { type: 'string', description: 'Optional: restrict to a specific sheet.' },
       },
       required: ['file_path'],
@@ -860,6 +881,7 @@ const TOOLS = [
       type: 'object',
       properties: {
         file_path: { type: 'string', description: 'Absolute path to the .xlsx file. Pass the path string AS-IS — do NOT read, open, or base64-encode the file; the client handles all file I/O. The base64 surface in this connector is OUTPUT-only (_meta.file_b64).' },
+        limit: { maximum: 1000, minimum: 1, type: 'integer' },
         sheet: { type: 'string', description: 'Optional: restrict to a specific sheet.' },
       },
       required: ['file_path'],
@@ -877,6 +899,7 @@ const TOOLS = [
       type: 'object',
       properties: {
         file_path: { type: 'string', description: 'Absolute path to the .xlsx file. Pass the path string AS-IS — do NOT read, open, or base64-encode the file; the client handles all file I/O. The base64 surface in this connector is OUTPUT-only (_meta.file_b64).' },
+        limit: { maximum: 500, minimum: 1, type: 'integer' },
         sheet: { type: 'string', description: 'Optional: restrict to a specific sheet.' },
       },
       required: ['file_path'],
@@ -912,6 +935,7 @@ const TOOLS = [
       type: 'object',
       properties: {
         file_path: { type: 'string', description: 'Absolute path to the .xlsx file. Pass the path string AS-IS — do NOT read, open, or base64-encode the file; the client handles all file I/O. The base64 surface in this connector is OUTPUT-only (_meta.file_b64).' },
+        limit: { maximum: 1000, minimum: 1, type: 'integer' },
         sheet: { type: 'string', description: 'Optional: restrict to a specific sheet.' },
         detailed: { type: 'boolean', description: 'If true, return per-cell breakdown (capped at 1000 cells). Default false (per-sheet rollup).' },
       },
@@ -1265,6 +1289,7 @@ try {
         known.add(t.name);
       }
     }
+    require('./lib/floor-extras').addFloorExtras(TOOLS);
   }
 } catch (e) {
   // Swallow ONLY "the generated floor isn't there" (from-source checkout before
@@ -1276,26 +1301,20 @@ try {
 }
 
 // ---------------------------------------------------------------------------
-// File → base64 helper
+// Files go through lib/files.js: runTool() sends each file as its own bytes to an
+// upload link and calls the tool with the handle (XLS-12767).
 //
-// The hardened reader now lives in ./lib/read-file.js (XLS-815) so the CLI
-// (index.js) and this stdio server share ONE local-file read path — same size
-// cap, symlink refusal, extension allowlist, and TOCTOU-safe fd read. The
-// local `fileToB64` name is kept as an alias so every tool handler below
-// calls through unchanged.
-// ---------------------------------------------------------------------------
-
 // A pasted link in a file_path field (XLS-4526): before the tool runs, each
-// link is downloaded to a private temp file, and fileToB64 reads that copy when
+// link is downloaded to a private temp file, and the sender reads that copy when
 // it is handed the link. The map lives for one tool call only (so two calls at
 // once never share or delete each other's copies), and the tool's own arguments
 // stay as the person gave them, so any text that echoes file_path shows the link.
+// ---------------------------------------------------------------------------
 const linkCopies = new AsyncLocalStorage();
 
-function fileToB64(filePath) {
+function callTool(name, body) {
   const copies = linkCopies.getStore();
-  const local = copies && typeof filePath === 'string' ? copies.get(filePath) : undefined;
-  return readFileToBase64(local || filePath);
+  return runTool(name, body, (p) => (copies && copies.get(p)) || p);
 }
 
 async function withLinkCopies(args, run) {
@@ -1317,58 +1336,33 @@ async function withLinkCopies(args, run) {
 }
 
 // ---------------------------------------------------------------------------
-// File-save helper for tools that return _meta.file_b64
+// File-save helper for tools that give a file back
 //
-// If out_path is provided and _meta.file_b64 is present:  decode + write + append confirmation.
-// If out_path is provided but _meta.file_b64 is absent:   append warning (don't claim save).
-// If out_path is not provided:                            leave response unchanged.
+// With out_path and a file in the result (wherever the service put it): write it and say where.
+// With out_path and no file: say nothing was written. Without out_path: the result is unchanged.
 // ---------------------------------------------------------------------------
 
-// Extensions an MCP tool is allowed to write via out_path. Tighter than the
-// READ allowlist (no .ods/.fods/.numbers/.tsv) because the server only ever
-// emits XLSX or XLSX-family workbook bytes — accepting unrelated extensions
-// would let a malicious / confused agent point out_path at /etc/profile.d/
-// or a shell startup script. The .json carve-out is for fixture/audit JSON
-// the redact + clean tools sometimes emit alongside the workbook.
-const ALLOWED_WRITE_EXTENSIONS = new Set(['.xlsx', '.xls', '.xlsm', '.xlsb', '.csv', '.json']);
+// Extensions an MCP tool is allowed to write via out_path: what the tools make, nothing a shell would run.
+const ALLOWED_WRITE_EXTENSIONS = new Set(['.xlsx', '.xls', '.xlsm', '.xlsb', '.csv', '.json', '.tsv', '.ods', '.fods', '.dbf', '.zip']);
+
+// Refused before anything is sent: the work is never done for a file that could not be saved.
+function refuseOutPath(outPath) {
+  const ext = path.extname(path.resolve(outPath)).toLowerCase();
+  if (ALLOWED_WRITE_EXTENSIONS.has(ext)) return null;
+  return {
+    isError: true,
+    content: [{ type: 'text', text: `out_path rejected: extension "${ext}" is not in the allowed write set (${[...ALLOWED_WRITE_EXTENSIONS].join(', ')}). Nothing was sent.` }],
+  };
+}
 
 async function applyFileB64(result, outPath) {
-  if (!outPath) {
-    // No save requested — leave response untouched (b64 stays in _meta for caller)
-    return result;
-  }
-
+  if (!outPath) return result;
   const absPath = path.resolve(outPath);
-
-  // Containment: require an absolute path + a workbook-family extension.
-  // Reject path-traversal patterns and any non-workbook extension at the
-  // boundary so a malicious agent can't request a write to a shell-startup
-  // location or an arbitrary system file via out_path. Pre-Friday-external
-  // CRITICAL per the Tier-1 error-handling audit (2026-06-03).
-  const outExt = path.extname(absPath).toLowerCase();
-  if (!ALLOWED_WRITE_EXTENSIONS.has(outExt)) {
-    if (result.content && result.content[0] && result.content[0].type === 'text') {
-      result.content[0].text +=
-        `\n\nout_path rejected: extension "${outExt}" is not in the allowed write set ` +
-        `(${[...ALLOWED_WRITE_EXTENSIONS].join(', ')}). File was NOT written.`;
-    }
-    return result;
+  const packed = packedResult(result);
+  if (packed) await fsPromises.writeFile(absPath, Buffer.from(packed, 'base64'));
+  if (result.content && result.content[0] && result.content[0].type === 'text') {
+    result.content[0].text += packed ? `\n\nFile saved to: ${absPath}` : `\n\nNo file came back, so nothing was written to ${outPath}.`;
   }
-
-  if (result._meta && result._meta.file_b64) {
-    await fsPromises.writeFile(absPath, Buffer.from(result._meta.file_b64, 'base64'));
-    // Append save confirmation to first text content block
-    if (result.content && result.content[0] && result.content[0].type === 'text') {
-      result.content[0].text += `\n\nFile saved to: ${absPath}`;
-    }
-  } else {
-    // out_path requested but server didn't return file bytes — don't claim save
-    if (result.content && result.content[0] && result.content[0].type === 'text') {
-      result.content[0].text +=
-        '\n\nWarning: out_path was provided but the server did not return file bytes (_meta.file_b64 missing). File was NOT written to disk.';
-    }
-  }
-
   return result;
 }
 
@@ -1398,6 +1392,8 @@ function friendlyErrorMessage(toolName, err) {
   // payload are read inside surface4xx (./lib/inline-4xx.js); here we only
   // dispatch on the code.
   const code = err && err.code;
+  if (err && err.userMessage) return `${toolName}: ${err.userMessage}`;
+  if (code === 'EMPTY_FILE') return `${toolName}: this file is empty.`;
 
   // Known client-side / mcp.js error codes — keep their pre-existing
   // short text. Ordered before the 4xx default so the specific message
@@ -1547,20 +1543,20 @@ function schemaFor(name) {
   const served = servedByName && servedByName.get(name);
   if (served) return served.inputSchema;
   const baked = TOOLS.find((t) => t.name === name);
-  return baked ? baked.inputSchema : undefined;
+  return baked ? localSchema(baked).inputSchema : undefined;
 }
 
 function validateToolArgs(name, args) {
   // Find the tool's inputSchema so we can read the `required` array. Use a
   // local Map lookup so a 50-tool catalog isn't re-scanned per call.
   if (!validateToolArgs._toolByName) {
-    validateToolArgs._toolByName = new Map(TOOLS.map((t) => [t.name, t]));
+    validateToolArgs._toolByName = new Map(TOOLS.map((t) => [t.name, localSchema(t)]));
   }
   const tool = (servedByName && servedByName.get(name)) || validateToolArgs._toolByName.get(name);
   if (!tool || !tool.inputSchema) return; // unknown tool — server will route or fail
   const schema = tool.inputSchema;
   const required = Array.isArray(schema.required) ? schema.required : [];
-  const argsObj = args && typeof args === 'object' ? args : {};
+  const argsObj = args && typeof args === 'object' ? oldHabit(args) : {};
 
   // Required-field presence check.
   for (const field of required) {
@@ -1647,16 +1643,33 @@ function injectDrillDownExamples(result, callerToolName, args) {
   return { ...result, content: newContent };
 }
 
-async function dispatchTool(name, args) {
+// An old habit: bytes sent as file_b64 / base_file_b64. They stand in for the path (decoded here, sent as raw bytes).
+function oldHabit(args) {
+  if (!args || (args.file_b64 === undefined && args.base_file_b64 === undefined)) return args;
+  const { file_b64, base_file_b64, ...rest } = args;
+  if (rest.file_path === undefined && typeof file_b64 === 'string') rest.file_path = Buffer.from(file_b64, 'base64');
+  if (rest.base_file_path === undefined && typeof base_file_b64 === 'string') rest.base_file_path = Buffer.from(base_file_b64, 'base64');
+  return rest;
+}
+
+async function dispatchTool(name, given) {
+  const { args, note, refused } = checkArgs(name, oldHabit(given), schemaFor(name));
+  if (refused) return { isError: true, content: [{ type: 'text', text: refused }] };
+  return appendNotice(await withLinkCopies(args, () => runChecked(name, args)), note);
+}
+
+async function runChecked(name, args) {
   // Defensive validation — runs first so a base64 misread or missing
   // file_path produces an actionable error instead of an opaque server
   // failure or a base64-bash-hang.
   validateToolArgs(name, args);
+  const refused = args && args.out_path && refuseOutPath(args.out_path);
+  if (refused) return refused;
 
   // xlsx_read: relay to API (like every other tool).
   if (name === 'xlsx_read') {
     const body = {
-      file_b64: fileToB64(args.file_path),
+      file_path: args.file_path,
       options: { format: args.format, sheet: args.sheet, evaluate: args.evaluate },
     };
     return callTool('xlsx_read', body);
@@ -1666,8 +1679,8 @@ async function dispatchTool(name, args) {
   // Server expects file_a_b64 / file_b_b64 (matches xlsx-diff.ts schema).
   if (name === 'xlsx_diff') {
     const body = {
-      file_a_b64: fileToB64(args.file_path_a),
-      file_b_b64: fileToB64(args.file_path_b),
+      file_path_a: args.file_path_a,
+      file_path_b: args.file_path_b,
       options: { sheet: args.sheet },
     };
     return callTool('xlsx_diff', body);
@@ -1696,9 +1709,11 @@ async function dispatchTool(name, args) {
         throw err;
       }
       spec = JSON.parse(fs.readFileSync(resolvedSpecPath, 'utf8'));
+      const hit = placeInside(spec, schemaFor(name).properties.spec, 'spec');
+      if (hit) return { isError: true, content: [{ type: 'text', text: `"${hit}" in the spec file is not part of a spec, so nothing was sent. The place to save goes in out_path.` }] };
     }
     const writeBody = { spec };
-    if (args.base_file_b64) writeBody.base_file_b64 = args.base_file_b64;
+    if (args.base_file_path) writeBody.base_file_path = args.base_file_path;
     const result = await callTool('xlsx_write', writeBody);
     return applyFileB64(result, args.out_path);
   }
@@ -1709,7 +1724,7 @@ async function dispatchTool(name, args) {
     // Forward all server-side options; exclude client-local fields (file_path, out_path).
     const { file_path: _fp, out_path: _op, ...serverOpts } = args;
     const body = {
-      file_b64: fileToB64(args.file_path),
+      file_path: args.file_path,
       options: serverOpts,
     };
     const result = await callTool('xlsx_redact', body);
@@ -1724,14 +1739,14 @@ async function dispatchTool(name, args) {
 
   if (name === 'xlsx_describe') {
     return callTool('xlsx_describe', {
-      file_b64: fileToB64(args.file_path),
+      file_path: args.file_path,
       options: { sheet: args.sheet, header_row: args.header_row, max_rows: args.max_rows },
     });
   }
 
   if (name === 'xlsx_filter') {
     return callTool('xlsx_filter', {
-      file_b64: fileToB64(args.file_path),
+      file_path: args.file_path,
       predicates: args.predicates,
       options: { sheet: args.sheet, header_row: args.header_row, limit: args.limit },
     });
@@ -1739,7 +1754,7 @@ async function dispatchTool(name, args) {
 
   if (name === 'xlsx_aggregate') {
     return callTool('xlsx_aggregate', {
-      file_b64: fileToB64(args.file_path),
+      file_path: args.file_path,
       group_by: args.group_by,
       aggs: args.aggs,
       options: { sheet: args.sheet, header_row: args.header_row, sort: args.sort, limit: args.limit },
@@ -1748,13 +1763,13 @@ async function dispatchTool(name, args) {
 
   if (name === 'xlsx_named_ranges') {
     return callTool('xlsx_named_ranges', {
-      file_b64: fileToB64(args.file_path),
+      file_path: args.file_path,
     });
   }
 
   if (name === 'xlsx_sort') {
     return callTool('xlsx_sort', {
-      file_b64: fileToB64(args.file_path),
+      file_path: args.file_path,
       by: args.by,
       options: { sheet: args.sheet, header_row: args.header_row, limit: args.limit },
     });
@@ -1762,7 +1777,7 @@ async function dispatchTool(name, args) {
 
   if (name === 'xlsx_value_counts') {
     return callTool('xlsx_value_counts', {
-      file_b64: fileToB64(args.file_path),
+      file_path: args.file_path,
       column: args.column,
       options: {
         sheet: args.sheet,
@@ -1775,21 +1790,21 @@ async function dispatchTool(name, args) {
 
   if (name === 'xlsx_formulas') {
     return callTool('xlsx_formulas', {
-      file_b64: fileToB64(args.file_path),
+      file_path: args.file_path,
       options: { sheet: args.sheet, include_results: args.include_results, limit: args.limit },
     });
   }
 
   if (name === 'xlsx_tables') {
     return callTool('xlsx_tables', {
-      file_b64: fileToB64(args.file_path),
+      file_path: args.file_path,
       options: { sheet: args.sheet, include_columns: args.include_columns },
     });
   }
 
   if (name === 'xlsx_pivot') {
     const body = {
-      file_b64: fileToB64(args.file_path),
+      file_path: args.file_path,
       index: args.index,
       values: args.values,
       options: { sheet: args.sheet, header_row: args.header_row, fill_value: args.fill_value },
@@ -1801,7 +1816,7 @@ async function dispatchTool(name, args) {
 
   if (name === 'xlsx_eval') {
     const body = {
-      file_b64: fileToB64(args.file_path),
+      file_path: args.file_path,
       options: { sheet: args.sheet },
     };
     if (args.formulas) body.formulas = args.formulas;
@@ -1811,7 +1826,7 @@ async function dispatchTool(name, args) {
 
   if (name === 'xlsx_convert') {
     const body = {
-      file_b64: fileToB64(args.file_path),
+      file_path: args.file_path,
       to: args.to,
       options: { sheet: args.sheet, sheets: args.sheets },
     };
@@ -1823,7 +1838,7 @@ async function dispatchTool(name, args) {
 
   if (name === 'xlsx_validate') {
     return callTool('xlsx_validate', {
-      file_b64: fileToB64(args.file_path),
+      file_path: args.file_path,
     });
   }
 
@@ -1832,7 +1847,7 @@ async function dispatchTool(name, args) {
   // cleaned bytes in _meta.file_b64; applyFileB64 saves to out_path
   // if provided. SPEC fields pass through verbatim — server validates.
   if (name === 'xlsx_data_clean') {
-    const body = { file_b64: fileToB64(args.file_path) };
+    const body = { file_path: args.file_path };
     if (args.mode !== undefined) body.mode = args.mode;
     if (args.detectors !== undefined) body.detectors = args.detectors;
     if (args.sheets !== undefined) body.sheets = args.sheets;
@@ -1862,10 +1877,9 @@ async function dispatchTool(name, args) {
       err.code = 'MISSING_TOKEN';
       throw err;
     }
-    // fileToB64 enforces existence + extension allowlist (H1 fix) — only
-    // spreadsheet extensions (.xlsx, .xlsm, etc.) are permitted here.
+    // The file opener enforces existence + extension allowlist (H1 fix).
     const body = {
-      file_b64: fileToB64(args.file_path),
+      file_path: args.file_path,
       channel: args.channel,
       slack_token: slackToken,
     };
@@ -1891,10 +1905,9 @@ async function dispatchTool(name, args) {
       err.code = 'MISSING_TOKEN';
       throw err;
     }
-    // fileToB64 enforces existence + extension allowlist (H1 fix) — only
-    // spreadsheet extensions (.xlsx, .xlsm, etc.) are permitted here.
+    // The file opener enforces existence + extension allowlist (H1 fix).
     const body = {
-      file_b64: fileToB64(args.file_path),
+      file_path: args.file_path,
       team_id: args.team_id,
       channel_id: args.channel_id,
       graph_token: graphToken,
@@ -1909,7 +1922,7 @@ async function dispatchTool(name, args) {
   // also write the bytes to disk (same pattern as xlsx_write / xlsx_redact).
   if (name === 'xlsx_stamp') {
     const body = {
-      file_b64: fileToB64(args.file_path),
+      file_path: args.file_path,
       checks: args.checks,
     };
     if (args.exclude_sheets !== undefined) body.exclude_sheets = args.exclude_sheets;
@@ -1924,7 +1937,7 @@ async function dispatchTool(name, args) {
   // Returns structured result in _meta.{valid, signature_valid, hash_matches,
   // claims, workbook_hash_in_stamp, workbook_hash_recomputed, …}.
   if (name === 'xlsx_verify_stamp') {
-    const body = { file_b64: fileToB64(args.file_path) };
+    const body = { file_path: args.file_path };
     return callTool('xlsx_verify_stamp', body);
   }
 
@@ -1935,7 +1948,7 @@ async function dispatchTool(name, args) {
   // supplied; does NOT verify agent identity.
   if (name === 'xlsx_receipt') {
     const body = {
-      file_b64: fileToB64(args.file_path),
+      file_path: args.file_path,
       agent: { name: args.agent_name },
     };
     if (args.agent_display_name !== undefined) body.agent.display_name = args.agent_display_name;
@@ -1955,7 +1968,7 @@ async function dispatchTool(name, args) {
   // Surfaces caller-declared agent.name as declared; no cryptographic
   // identity binding in v1.
   if (name === 'xlsx_verify_receipt') {
-    const body = { file_b64: fileToB64(args.file_path) };
+    const body = { file_path: args.file_path };
     return callTool('xlsx_verify_receipt', body);
   }
 
@@ -1963,7 +1976,7 @@ async function dispatchTool(name, args) {
   // at-risk external refs. Read-only; returns the report in the response
   // _meta block. No output file.
   if (name === 'xlsx_healer_diagnose') {
-    const body = { file_b64: fileToB64(args.file_path) };
+    const body = { file_path: args.file_path };
     return callTool('xlsx_healer_diagnose', body);
   }
 
@@ -1972,7 +1985,7 @@ async function dispatchTool(name, args) {
   // (or in_place mode) triggers the standard applyFileB64 disk write.
   if (name === 'xlsx_healer_cure') {
     const body = {
-      file_b64: fileToB64(args.file_path),
+      file_path: args.file_path,
       operation: args.operation,
     };
     if (args.cure_params !== undefined) body.cure_params = args.cure_params;
@@ -1986,7 +1999,7 @@ async function dispatchTool(name, args) {
   // returns the simulation report in _meta. No output file.
   if (name === 'xlsx_healer_simulate') {
     const body = {
-      file_b64: fileToB64(args.file_path),
+      file_path: args.file_path,
       accessible_paths: args.accessible_paths,
     };
     return callTool('xlsx_healer_simulate', body);
@@ -1997,7 +2010,7 @@ async function dispatchTool(name, args) {
   // in_place semantics as xlsx_healer_cure.
   if (name === 'xlsx_healer_intent') {
     const body = {
-      file_b64: fileToB64(args.file_path),
+      file_path: args.file_path,
       intent: args.intent,
     };
     if (args.intent_params !== undefined) body.intent_params = args.intent_params;
@@ -2036,22 +2049,11 @@ async function dispatchTool(name, args) {
   if (args.sheet !== undefined) opts.sheet = args.sheet;
   if (args.limit !== undefined) opts.limit = args.limit;
   if (args.detailed !== undefined) opts.detailed = args.detailed;
+  if (args.range !== undefined) opts.range = args.range;
 
-  // A relayed tool advertises ONE of two input contracts, and the relay has to honor
-  // the one the CATALOG actually declares:
-  //
-  //   file_path — a path the client reads and encodes (the xlsx_* workhorses), or
-  //   file_b64  — bytes the caller already holds (every shopify_* tool; their schemas
-  //               declare `file_b64` + `filename` and NO `file_path` at all).
-  //
-  // Assuming `file_path` broke the entire second class: `fileToB64(undefined)` threw
-  // `path.resolve(undefined)` at the MCP boundary, where the sanitizer collapsed it to
-  // an opaque "tool failed" — so the request never left the machine and the error named
-  // nothing the caller could act on. The live catalog ADVERTISED those tools the whole
-  // time. A tool the catalog offers and the relay can never dispatch is the same defect
-  // in product form: it looks present, it cannot work, and nothing announces it.
+  // A tool the service lists may take no file at all; then there is nothing to send.
   let body;
-  if (args.file_b64 === undefined && (args.file_path === undefined || args.file_path === null)) {
+  if (args.file_path === undefined || args.file_path === null) {
     // A tool the service lists that takes no file at all (or takes its input some
     // other way): send the arguments exactly as given and let the service answer.
     // Reading a file here would fail before any request, with no reason a person
@@ -2066,7 +2068,7 @@ async function dispatchTool(name, args) {
     // that are the client's own (file_path, out_path, and sheet/limit/detailed, which are
     // sent inside `options`) are not sent at the top level.
     const rest = { ...args };
-    for (const k of ['file_path', 'out_path', 'sheet', 'limit', 'detailed', 'file_b64', 'options']) delete rest[k];
+    for (const k of ['file_path', 'out_path', 'sheet', 'limit', 'detailed', 'range', 'options']) delete rest[k];
     // Only arguments the tool's catalog schema declares are forwarded (a tool the client has
     // no schema for keeps the service's own validation as the check).
     const declared = schemaFor(name);
@@ -2075,11 +2077,11 @@ async function dispatchTool(name, args) {
     }
     body = {
       ...rest,
-      file_b64: args.file_b64 !== undefined ? args.file_b64 : fileToB64(args.file_path),
+      file_path: args.file_path,
       options: { ...(args.options || {}), ...opts },
     };
   }
-  const result = await callTool(name, body);
+  const result = await applyFileB64(await callTool(name, body), args.out_path);
 
   // Triage tools that mention follow-on tools in their findings get a
   // drill-down footer with pre-filled invocations. xlsx_doctor is the
@@ -2159,7 +2161,7 @@ async function main() {
   // catalog this is a no-op (every TOOLS entry already has full fields);
   // for the upgraded catalog it's the floor that keeps stub server
   // entries registerable.
-  let liveTools = sanitizeForMcp(applyAnnotations(TOOLS));
+  let liveTools = sanitizeForMcp(applyAnnotations(TOOLS.map(localSchema)));
   process.stderr.write(`xlsx-for-ai-mcp: tool catalog source=bundled count=${liveTools.length}\n`);
 
   const server = new Server(
@@ -2199,7 +2201,7 @@ async function main() {
       // With no key at all the call goes out with no key; the service says if the tool needs a sign-in.
       if (keyState().state === 'damaged') return await signInReply(name, 'damaged');
       const callArgs = args || {};
-      const result = await withLinkCopies(callArgs, () => dispatchTool(name, callArgs));
+      const result = await dispatchTool(name, callArgs);
       // Pass API response through verbatim (citation footer + _meta preserved);
       // a notice the person needs, if any, rides along as one more text block.
       return withNotices(result);

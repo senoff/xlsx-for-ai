@@ -407,7 +407,7 @@ test('xlsx_write without out_path leaves response unchanged and writes no file',
 // Test: edge case — out_path provided but server returns no file_b64
 // ---------------------------------------------------------------------------
 
-test('out_path provided but server returns no file_b64: warning appended, no file written', async () => {
+test('out_path provided but no file came back: the plain sentence is appended, no file written', async () => {
   const { applyFileB64 } = freshRequire('../../mcp.js');
   const outPath = path.join(tmpDir, 'should-not-exist-edge.xlsx');
 
@@ -416,11 +416,13 @@ test('out_path provided but server returns no file_b64: warning appended, no fil
     content: [{ type: 'text', text: 'Redacted 5 cells across 1 sheet.' }],
     _meta: { engine: 'server', version: '2.0.0' },
   };
+  const originalTextOf = (r) => 'Redacted 5 cells across 1 sheet.';
 
   const result = await applyFileB64(mockResult, outPath);
 
   assert.ok(!fs.existsSync(outPath), 'file must NOT be written when file_b64 absent');
-  assert.ok(result.content[0].text.includes('Warning:'), 'warning must appear in response text');
-  assert.ok(result.content[0].text.includes('NOT written'), 'warning must state file was not written');
+  // XLS-12767: the words no longer talk about _meta.file_b64.
+  assert.ok(result.content[0].text.includes(`No file came back, so nothing was written to ${outPath}.`), 'the sentence must appear in response text');
+  assert.ok(!/base64|file_b64/.test(result.content[0].text.replace(originalTextOf(mockResult), '')), 'the sentence names no packed text');
   assert.ok(!result.content[0].text.includes('File saved to:'), 'must not claim file was saved');
 });

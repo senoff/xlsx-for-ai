@@ -1,7 +1,7 @@
 {
   "name": "xlsx-for-ai",
   "mcpName": "io.github.senoff/xlsx-for-ai",
-  "version": "4.4.0",
+  "version": "4.5.0",
   "description": "The missing reliability layer for spreadsheet work in LLM agents. Read, write, diff, validate, and analyze .xlsx files end-to-end — with merged cells, formulas, named ranges, conditional formatting, pivots, and charts preserved.",
   "main": "index.js",
   "bin": {
@@ -14,6 +14,7 @@
     "index.js",
     "mcp.js",
     "lib/annotations.js",
+    "lib/args.js",
     "lib/auto-upgrade.js",
     "lib/client.js",
     "lib/config.js",
@@ -21,6 +22,8 @@
     "lib/orientation.js",
     "lib/inline-4xx.js",
     "lib/read-file.js",
+    "lib/files.js",
+    "lib/floor-extras.js",
     "lib/fetch-link.js",
     "lib/discover.js",
     "lib/register.js",

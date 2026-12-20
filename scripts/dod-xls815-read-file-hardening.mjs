@@ -6,7 +6,7 @@
  * (/Users/robertsenoff/xlsx-for-ai) against the LANDED tree. Asserts the DoD
  * clauses of the read-file hardening:
  *
- *   ARM 1  lib/read-file.js exists, exports readFileToBase64, and carries the
+ *   ARM 1  lib/read-file.js exists, exports openSpreadsheet, and carries the
  *          load-bearing hardening: the size cap that raises FILE_TOO_LARGE and
  *          the O_NOFOLLOW symlink refusal.
  *   ARM 2  BOTH entrypoints route through it — index.js AND mcp.js each
@@ -50,8 +50,8 @@ function stripComments(src) {
 
 // --- ARM 1: shared reader exists, exported, hardened ------------------------
 const reader = stripComments(readOr6('lib/read-file.js', 'the shared hardened reader'));
-if (!/\breadFileToBase64\b/.test(reader) || !/module\.exports\s*=/.test(reader)) {
-  fails.push('ARM1: lib/read-file.js does not export readFileToBase64');
+if (!/\bopenSpreadsheet\b/.test(reader) || !/module\.exports\s*=/.test(reader)) {
+  fails.push('ARM1: lib/read-file.js does not export openSpreadsheet');
 }
 if (!/FILE_TOO_LARGE/.test(reader)) {
   fails.push('ARM1: lib/read-file.js is missing the FILE_TOO_LARGE size cap');

@@ -44,12 +44,42 @@ const GENERATED_FLOOR_TOOLS = [
           "type": "object"
         },
         "file_b64": {
+          "deprecated": true,
+          "description": "Deprecated: send file_url or file_handle instead. Still accepted. Send exactly one file source: file_b64 (this field), file_url, file_handle, or file_text together with file_name.",
+          "type": "string"
+        },
+        "file_handle": {
+          "description": "Handle returned by xlsx_upload_link, once the user has uploaded the spreadsheet file on that page. Use this when the user attached the file in chat or has no link. Provide this OR file_url.",
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "file_name": {
+          "description": "File name with its extension (.csv, .tsv or .json), used with file_text.",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "file_sha256": {
+          "description": "Hex SHA-256 of the exact file_text UTF-8 text. Optional; checked when given.",
+          "maxLength": 64,
+          "minLength": 64,
+          "type": "string"
+        },
+        "file_text": {
+          "description": "Use only for a small CSV, TSV or JSON file whose full text you already have. Practical limit about 2,000 cells or 40 KB (the server hard cap is 256 KB); above that use file_url, or xlsx_upload_link and file_handle. Requires file_name. Never encode or retype a binary file by hand. Provide this OR file_url OR file_handle.",
+          "maxLength": 262144,
+          "minLength": 1,
+          "type": "string"
+        },
+        "file_url": {
+          "description": "https URL of the spreadsheet file (e.g. a shared Google Drive, Google Sheets, Dropbox, OneDrive or S3 link; must be viewable by anyone with the link). The server downloads it directly. Provide this OR file_handle.",
+          "maxLength": 8192,
+          "minLength": 1,
           "type": "string"
         }
       },
-      "required": [
-        "file_b64"
-      ],
+      "required": [],
       "type": "object"
     }
   },
@@ -265,7 +295,8 @@ const GENERATED_FLOOR_TOOLS = [
           "type": "object"
         },
         "file_b64": {
-          "description": "Base64-encoded Shopify native products export CSV. Send exactly one file source: file_b64 (this field), file_url, file_handle, or file_text together with file_name.",
+          "deprecated": true,
+          "description": "Deprecated: send file_url or file_handle instead. Still accepted. Base64-encoded Shopify native products export CSV. Send exactly one file source: file_b64 (this field), file_url, file_handle, or file_text together with file_name.",
           "type": "string"
         },
         "file_handle": {
@@ -341,7 +372,8 @@ const GENERATED_FLOOR_TOOLS = [
           "type": "object"
         },
         "file_b64": {
-          "description": "Base64-encoded collections CSV or XLSX file. Send exactly one file source: file_b64 (this field), file_url, file_handle, or file_text together with file_name.",
+          "deprecated": true,
+          "description": "Deprecated: send file_url or file_handle instead. Still accepted. Base64-encoded collections CSV or XLSX file. Send exactly one file source: file_b64 (this field), file_url, file_handle, or file_text together with file_name.",
           "type": "string"
         },
         "file_handle": {
@@ -450,7 +482,8 @@ const GENERATED_FLOOR_TOOLS = [
           "type": "object"
         },
         "file_b64": {
-          "description": "Base64-encoded Shopify native products export CSV. Send exactly one file source: file_b64 (this field), file_url, file_handle, or file_text together with file_name.",
+          "deprecated": true,
+          "description": "Deprecated: send file_url or file_handle instead. Still accepted. Base64-encoded Shopify native products export CSV. Send exactly one file source: file_b64 (this field), file_url, file_handle, or file_text together with file_name.",
           "type": "string"
         },
         "file_handle": {
@@ -564,7 +597,8 @@ const GENERATED_FLOOR_TOOLS = [
           "type": "object"
         },
         "file_b64": {
-          "description": "Base64-encoded Shopify native products export CSV. Send exactly one file source: file_b64 (this field), file_url, file_handle, or file_text together with file_name.",
+          "deprecated": true,
+          "description": "Deprecated: send file_url or file_handle instead. Still accepted. Base64-encoded Shopify native products export CSV. Send exactly one file source: file_b64 (this field), file_url, file_handle, or file_text together with file_name.",
           "type": "string"
         },
         "file_handle": {
@@ -657,7 +691,8 @@ const GENERATED_FLOOR_TOOLS = [
           "type": "object"
         },
         "file_b64": {
-          "description": "Base64-encoded inventory CSV or XLSX file. Send exactly one file source: file_b64 (this field), file_url, file_handle, or file_text together with file_name.",
+          "deprecated": true,
+          "description": "Deprecated: send file_url or file_handle instead. Still accepted. Base64-encoded inventory CSV or XLSX file. Send exactly one file source: file_b64 (this field), file_url, file_handle, or file_text together with file_name.",
           "type": "string"
         },
         "file_handle": {
@@ -741,7 +776,8 @@ const GENERATED_FLOOR_TOOLS = [
           "type": "object"
         },
         "file_b64": {
-          "description": "Base64-encoded CSV or XLSX metafields sheet in row mode: Owner Type, Owner ID, Owner Handle, Owner Parent Handle, Variant SKU, Namespace, Key, Type, Value and an optional Command column — the shape a Shopify metafields export hands back. Send exactly one file source: file_b64 (this field), file_url, file_handle, or file_text together with file_name.",
+          "deprecated": true,
+          "description": "Deprecated: send file_url or file_handle instead. Still accepted. Base64-encoded CSV or XLSX metafields sheet in row mode: Owner Type, Owner ID, Owner Handle, Owner Parent Handle, Variant SKU, Namespace, Key, Type, Value and an optional Command column — the shape a Shopify metafields export hands back. Send exactly one file source: file_b64 (this field), file_url, file_handle, or file_text together with file_name.",
           "type": "string"
         },
         "file_handle": {
@@ -825,7 +861,8 @@ const GENERATED_FLOOR_TOOLS = [
           "type": "object"
         },
         "file_b64": {
-          "description": "Base64-encoded CSV or XLSX with one row per product: a product handle column plus one column per scalar metafield, named however you already name them (for example \"Fabric Content\", \"Wash Instructions\", \"Ingredients\"). Send exactly one file source: file_b64 (this field), file_url, file_handle, or file_text together with file_name.",
+          "deprecated": true,
+          "description": "Deprecated: send file_url or file_handle instead. Still accepted. Base64-encoded CSV or XLSX with one row per product: a product handle column plus one column per scalar metafield, named however you already name them (for example \"Fabric Content\", \"Wash Instructions\", \"Ingredients\"). Send exactly one file source: file_b64 (this field), file_url, file_handle, or file_text together with file_name.",
           "type": "string"
         },
         "file_handle": {
@@ -909,7 +946,8 @@ const GENERATED_FLOOR_TOOLS = [
           "type": "object"
         },
         "file_b64": {
-          "description": "Base64-encoded products CSV or XLSX file. Send exactly one file source: file_b64 (this field), file_url, file_handle, or file_text together with file_name.",
+          "deprecated": true,
+          "description": "Deprecated: send file_url or file_handle instead. Still accepted. Base64-encoded products CSV or XLSX file. Send exactly one file source: file_b64 (this field), file_url, file_handle, or file_text together with file_name.",
           "type": "string"
         },
         "file_handle": {
@@ -1002,7 +1040,38 @@ const GENERATED_FLOOR_TOOLS = [
           "type": "object"
         },
         "file_b64": {
-          "description": "Base64-encoded broken products CSV file.",
+          "deprecated": true,
+          "description": "Deprecated: send file_url or file_handle instead. Still accepted. Base64-encoded broken products CSV file. Send exactly one file source: file_b64 (this field), file_url, file_handle, or file_text together with file_name.",
+          "type": "string"
+        },
+        "file_handle": {
+          "description": "Handle returned by xlsx_upload_link, once the user has uploaded the spreadsheet file on that page. Use this when the user attached the file in chat or has no link. Provide this OR file_url.",
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "file_name": {
+          "description": "File name with its extension (.csv, .tsv or .json), used with file_text.",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "file_sha256": {
+          "description": "Hex SHA-256 of the exact file_text UTF-8 text. Optional; checked when given.",
+          "maxLength": 64,
+          "minLength": 64,
+          "type": "string"
+        },
+        "file_text": {
+          "description": "Use only for a small CSV, TSV or JSON file whose full text you already have. Practical limit about 2,000 cells or 40 KB (the server hard cap is 256 KB); above that use file_url, or xlsx_upload_link and file_handle. Requires file_name. Never encode or retype a binary file by hand. Provide this OR file_url OR file_handle.",
+          "maxLength": 262144,
+          "minLength": 1,
+          "type": "string"
+        },
+        "file_url": {
+          "description": "https URL of the spreadsheet file (e.g. a shared Google Drive, Google Sheets, Dropbox, OneDrive or S3 link; must be viewable by anyone with the link). The server downloads it directly. Provide this OR file_handle.",
+          "maxLength": 8192,
+          "minLength": 1,
           "type": "string"
         },
         "filename": {
@@ -1010,9 +1079,7 @@ const GENERATED_FLOOR_TOOLS = [
           "type": "string"
         }
       },
-      "required": [
-        "file_b64"
-      ],
+      "required": [],
       "type": "object"
     }
   },
@@ -1054,7 +1121,8 @@ const GENERATED_FLOOR_TOOLS = [
           "type": "object"
         },
         "file_b64": {
-          "description": "Base64-encoded Shopify Orders export CSV. Send exactly one file source: file_b64 (this field), file_url, file_handle, or file_text together with file_name.",
+          "deprecated": true,
+          "description": "Deprecated: send file_url or file_handle instead. Still accepted. Base64-encoded Shopify Orders export CSV. Send exactly one file source: file_b64 (this field), file_url, file_handle, or file_text together with file_name.",
           "type": "string"
         },
         "file_handle": {
@@ -1175,7 +1243,8 @@ const GENERATED_FLOOR_TOOLS = [
           "type": "object"
         },
         "file_b64": {
-          "description": "Base64-encoded URL redirects CSV or XLSX file. Send exactly one file source: file_b64 (this field), file_url, file_handle, or file_text together with file_name.",
+          "deprecated": true,
+          "description": "Deprecated: send file_url or file_handle instead. Still accepted. Base64-encoded URL redirects CSV or XLSX file. Send exactly one file source: file_b64 (this field), file_url, file_handle, or file_text together with file_name.",
           "type": "string"
         },
         "file_handle": {
@@ -1259,7 +1328,8 @@ const GENERATED_FLOOR_TOOLS = [
           "type": "object"
         },
         "file_b64": {
-          "description": "Base64-encoded CSV or XLSX with one row per variant: a Variant SKU column plus one `Variant Metafield: <namespace>.<key> [<type>]` column per metafield. Send exactly one file source: file_b64 (this field), file_url, file_handle, or file_text together with file_name.",
+          "deprecated": true,
+          "description": "Deprecated: send file_url or file_handle instead. Still accepted. Base64-encoded CSV or XLSX with one row per variant: a Variant SKU column plus one `Variant Metafield: <namespace>.<key> [<type>]` column per metafield. Send exactly one file source: file_b64 (this field), file_url, file_handle, or file_text together with file_name.",
           "type": "string"
         },
         "file_handle": {
@@ -1343,12 +1413,42 @@ const GENERATED_FLOOR_TOOLS = [
           "type": "object"
         },
         "file_b64": {
+          "deprecated": true,
+          "description": "Deprecated: send file_url or file_handle instead. Still accepted. Send exactly one file source: file_b64 (this field), file_url, file_handle, or file_text together with file_name.",
+          "type": "string"
+        },
+        "file_handle": {
+          "description": "Handle returned by xlsx_upload_link, once the user has uploaded the spreadsheet file on that page. Use this when the user attached the file in chat or has no link. Provide this OR file_url.",
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "file_name": {
+          "description": "File name with its extension (.csv, .tsv or .json), used with file_text.",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "file_sha256": {
+          "description": "Hex SHA-256 of the exact file_text UTF-8 text. Optional; checked when given.",
+          "maxLength": 64,
+          "minLength": 64,
+          "type": "string"
+        },
+        "file_text": {
+          "description": "Use only for a small CSV, TSV or JSON file whose full text you already have. Practical limit about 2,000 cells or 40 KB (the server hard cap is 256 KB); above that use file_url, or xlsx_upload_link and file_handle. Requires file_name. Never encode or retype a binary file by hand. Provide this OR file_url OR file_handle.",
+          "maxLength": 262144,
+          "minLength": 1,
+          "type": "string"
+        },
+        "file_url": {
+          "description": "https URL of the spreadsheet file (e.g. a shared Google Drive, Google Sheets, Dropbox, OneDrive or S3 link; must be viewable by anyone with the link). The server downloads it directly. Provide this OR file_handle.",
+          "maxLength": 8192,
+          "minLength": 1,
           "type": "string"
         }
       },
-      "required": [
-        "file_b64"
-      ],
+      "required": [],
       "type": "object"
     }
   },
@@ -1396,7 +1496,8 @@ const GENERATED_FLOOR_TOOLS = [
           "type": "object"
         },
         "file_b64": {
-          "description": "Send exactly one file source: file_b64 (this field), file_url, file_handle, or file_text together with file_name.",
+          "deprecated": true,
+          "description": "Deprecated: send file_url or file_handle instead. Still accepted. Send exactly one file source: file_b64 (this field), file_url, file_handle, or file_text together with file_name.",
           "type": "string"
         },
         "file_handle": {
@@ -1425,6 +1526,14 @@ const GENERATED_FLOOR_TOOLS = [
           "description": "https URL of the spreadsheet file (e.g. a shared Google Drive, Google Sheets, Dropbox, OneDrive or S3 link; must be viewable by anyone with the link). The server downloads it directly. Provide this OR file_handle.",
           "maxLength": 8192,
           "minLength": 1,
+          "type": "string"
+        },
+        "output": {
+          "description": "rows (default) returns the rows inline; rows_handle writes them as NDJSON behind a cache handle.",
+          "enum": [
+            "rows",
+            "rows_handle"
+          ],
           "type": "string"
         },
         "target_id": {
@@ -1497,7 +1606,39 @@ const GENERATED_FLOOR_TOOLS = [
           "type": "object"
         },
         "file_b64": {
+          "deprecated": true,
+          "description": "Deprecated: send file_url or file_handle instead. Still accepted. Send exactly one file source: file_b64 (this field), file_url, file_handle, or file_text together with file_name.",
           "maxLength": 279685803,
+          "type": "string"
+        },
+        "file_handle": {
+          "description": "Handle returned by xlsx_upload_link, once the user has uploaded the spreadsheet file on that page. Use this when the user attached the file in chat or has no link. Provide this OR file_url.",
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "file_name": {
+          "description": "File name with its extension (.csv, .tsv or .json), used with file_text.",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "file_sha256": {
+          "description": "Hex SHA-256 of the exact file_text UTF-8 text. Optional; checked when given.",
+          "maxLength": 64,
+          "minLength": 64,
+          "type": "string"
+        },
+        "file_text": {
+          "description": "Use only for a small CSV, TSV or JSON file whose full text you already have. Practical limit about 2,000 cells or 40 KB (the server hard cap is 256 KB); above that use file_url, or xlsx_upload_link and file_handle. Requires file_name. Never encode or retype a binary file by hand. Provide this OR file_url OR file_handle.",
+          "maxLength": 262144,
+          "minLength": 1,
+          "type": "string"
+        },
+        "file_url": {
+          "description": "https URL of the spreadsheet file (e.g. a shared Google Drive, Google Sheets, Dropbox, OneDrive or S3 link; must be viewable by anyone with the link). The server downloads it directly. Provide this OR file_handle.",
+          "maxLength": 8192,
+          "minLength": 1,
           "type": "string"
         },
         "mode": {
@@ -1536,9 +1677,7 @@ const GENERATED_FLOOR_TOOLS = [
           "type": "boolean"
         }
       },
-      "required": [
-        "file_b64"
-      ],
+      "required": [],
       "type": "object"
     }
   },
@@ -1606,7 +1745,39 @@ const GENERATED_FLOOR_TOOLS = [
           "type": "object"
         },
         "file_b64": {
+          "deprecated": true,
+          "description": "Deprecated: send file_url or file_handle instead. Still accepted. Send exactly one file source: file_b64 (this field), file_url, file_handle, or file_text together with file_name.",
           "maxLength": 279685803,
+          "type": "string"
+        },
+        "file_handle": {
+          "description": "Handle returned by xlsx_upload_link, once the user has uploaded the spreadsheet file on that page. Use this when the user attached the file in chat or has no link. Provide this OR file_url.",
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "file_name": {
+          "description": "File name with its extension (.csv, .tsv or .json), used with file_text.",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "file_sha256": {
+          "description": "Hex SHA-256 of the exact file_text UTF-8 text. Optional; checked when given.",
+          "maxLength": 64,
+          "minLength": 64,
+          "type": "string"
+        },
+        "file_text": {
+          "description": "Use only for a small CSV, TSV or JSON file whose full text you already have. Practical limit about 2,000 cells or 40 KB (the server hard cap is 256 KB); above that use file_url, or xlsx_upload_link and file_handle. Requires file_name. Never encode or retype a binary file by hand. Provide this OR file_url OR file_handle.",
+          "maxLength": 262144,
+          "minLength": 1,
+          "type": "string"
+        },
+        "file_url": {
+          "description": "https URL of the spreadsheet file (e.g. a shared Google Drive, Google Sheets, Dropbox, OneDrive or S3 link; must be viewable by anyone with the link). The server downloads it directly. Provide this OR file_handle.",
+          "maxLength": 8192,
+          "minLength": 1,
           "type": "string"
         },
         "ner": {
@@ -1618,9 +1789,7 @@ const GENERATED_FLOOR_TOOLS = [
           "type": "string"
         }
       },
-      "required": [
-        "file_b64"
-      ],
+      "required": [],
       "type": "object"
     }
   },
@@ -1677,7 +1846,39 @@ const GENERATED_FLOOR_TOOLS = [
           "type": "object"
         },
         "file_b64": {
+          "deprecated": true,
+          "description": "Deprecated: send file_url or file_handle instead. Still accepted. Send exactly one file source: file_b64 (this field), file_url, file_handle, or file_text together with file_name.",
           "maxLength": 279685803,
+          "type": "string"
+        },
+        "file_handle": {
+          "description": "Handle returned by xlsx_upload_link, once the user has uploaded the spreadsheet file on that page. Use this when the user attached the file in chat or has no link. Provide this OR file_url.",
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "file_name": {
+          "description": "File name with its extension (.csv, .tsv or .json), used with file_text.",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "file_sha256": {
+          "description": "Hex SHA-256 of the exact file_text UTF-8 text. Optional; checked when given.",
+          "maxLength": 64,
+          "minLength": 64,
+          "type": "string"
+        },
+        "file_text": {
+          "description": "Use only for a small CSV, TSV or JSON file whose full text you already have. Practical limit about 2,000 cells or 40 KB (the server hard cap is 256 KB); above that use file_url, or xlsx_upload_link and file_handle. Requires file_name. Never encode or retype a binary file by hand. Provide this OR file_url OR file_handle.",
+          "maxLength": 262144,
+          "minLength": 1,
+          "type": "string"
+        },
+        "file_url": {
+          "description": "https URL of the spreadsheet file (e.g. a shared Google Drive, Google Sheets, Dropbox, OneDrive or S3 link; must be viewable by anyone with the link). The server downloads it directly. Provide this OR file_handle.",
+          "maxLength": 8192,
+          "minLength": 1,
           "type": "string"
         },
         "mode": {
@@ -1728,9 +1929,7 @@ const GENERATED_FLOOR_TOOLS = [
           "type": "boolean"
         }
       },
-      "required": [
-        "file_b64"
-      ],
+      "required": [],
       "type": "object"
     }
   },
@@ -1773,13 +1972,43 @@ const GENERATED_FLOOR_TOOLS = [
           "type": "object"
         },
         "file_b64": {
+          "deprecated": true,
+          "description": "Deprecated: send file_url or file_handle instead. Still accepted. Send exactly one file source: file_b64 (this field), file_url, file_handle, or file_text together with file_name.",
           "maxLength": 279685803,
+          "type": "string"
+        },
+        "file_handle": {
+          "description": "Handle returned by xlsx_upload_link, once the user has uploaded the spreadsheet file on that page. Use this when the user attached the file in chat or has no link. Provide this OR file_url.",
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "file_name": {
+          "description": "File name with its extension (.csv, .tsv or .json), used with file_text.",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "file_sha256": {
+          "description": "Hex SHA-256 of the exact file_text UTF-8 text. Optional; checked when given.",
+          "maxLength": 64,
+          "minLength": 64,
+          "type": "string"
+        },
+        "file_text": {
+          "description": "Use only for a small CSV, TSV or JSON file whose full text you already have. Practical limit about 2,000 cells or 40 KB (the server hard cap is 256 KB); above that use file_url, or xlsx_upload_link and file_handle. Requires file_name. Never encode or retype a binary file by hand. Provide this OR file_url OR file_handle.",
+          "maxLength": 262144,
+          "minLength": 1,
+          "type": "string"
+        },
+        "file_url": {
+          "description": "https URL of the spreadsheet file (e.g. a shared Google Drive, Google Sheets, Dropbox, OneDrive or S3 link; must be viewable by anyone with the link). The server downloads it directly. Provide this OR file_handle.",
+          "maxLength": 8192,
+          "minLength": 1,
           "type": "string"
         }
       },
-      "required": [
-        "file_b64"
-      ],
+      "required": [],
       "type": "object"
     }
   }

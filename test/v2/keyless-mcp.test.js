@@ -343,7 +343,7 @@ for (const ci of [false, true]) {
 // E: no key sent, the service says this tool needs a sign-in
 // ---------------------------------------------------------------------------
 
-test('E: the 12 tools the service says need a sign-in (fixture): one request with no key, then the link; every other tool answers with no link', async () => {
+test('E: the 11 tools the service says need a sign-in (fixture): one request with no key, then the link; every other tool answers with no link', async () => {
   await withMcp(async ({ stub, call, rpc, tools }) => {
     const live = (await rpc('tools/list', {})).result.tools;
     const byName = new Map(live.map((t) => [t.name, t]));
@@ -380,17 +380,17 @@ test('E: the 12 tools the service says need a sign-in (fixture): one request wit
 
 test('E: after approval the same tool is called again, with the new key', async () => {
   await withMcp(async ({ stub, cfgFile, call, tools }) => {
-    assert.match(textOf(await call('xlsx_upload_link', {})), /This needs a sign-in/);
+    assert.match(textOf(await call('xlsx_read_handle', { workbook_handle: 'h' })), /This needs a sign-in/);
     await post(stub, '/__approve');
     assert.ok(await waitFor(() => { try { return JSON.parse(fs.readFileSync(cfgFile, 'utf8')).api_key === API_KEY; } catch (_) { return false; } }));
-    assert.equal(textOf(await call('xlsx_upload_link', {})), 'STUB TOOL RESULT: sheets = [Sheet1]');
+    assert.equal(textOf(await call('xlsx_read_handle', { workbook_handle: 'h' })), 'STUB TOOL RESULT: sheets = [Sheet1]');
     assert.equal(tools()[tools().length - 1].auth, `Bearer ${API_KEY}`);
   });
 });
 
 test('E: a tool that needs a sign-in, with no person (CI=true) and no key: the automated-run sentence, no link', async () => {
   await withMcp(async ({ stub, call }) => {
-    const r = await call('xlsx_upload_link', {});
+    const r = await call('xlsx_read_handle', { workbook_handle: 'h' });
     assert.equal(r.isError, true);
     assert.match(textOf(r), /automated run, and it has no key/);
     assert.equal(stub.state.deviceRequests, 0);
@@ -400,7 +400,7 @@ test('E: a tool that needs a sign-in, with no person (CI=true) and no key: the a
 test('a key saved while a no-key call is in flight does not turn its 401 into "your saved sign-in was not accepted"', async () => {
   await withMcp(async ({ stub, cfgFile, call, tools }) => {
     await post(stub, '/__config', { toolDelayMs: 1500 });
-    const pending = call('xlsx_upload_link', {});
+    const pending = call('xlsx_read_handle', { workbook_handle: 'h' });
     assert.ok(await waitFor(() => tools().length === 1));
     fs.writeFileSync(cfgFile, '{"client_id":"c","api_key":"xfa_saved_meanwhile"}');
     const t = textOf(await pending);
@@ -412,7 +412,7 @@ test('a key saved while a no-key call is in flight does not turn its 401 into "y
 
 test('every sign-in text, in every case, names no terminal and no command for a person in an editor', async () => {
   await withMcp(async ({ call }) => {
-    const t = textOf(await call('xlsx_upload_link', {}));
+    const t = textOf(await call('xlsx_read_handle', { workbook_handle: 'h' }));
     assert.doesNotMatch(t, /terminal|xlsx-for-ai login|command/i);
     assert.match(t, /Come back and ask again/);
   });
@@ -494,7 +494,7 @@ test('R3: a damaged file the person then deletes: the next answer no longer says
     const first = textOf(await call());
     assert.match(first, /damaged/);
     fs.unlinkSync(cfgFile);
-    const next = textOf(await call('xlsx_upload_link', {}));
+    const next = textOf(await call('xlsx_read_handle', { workbook_handle: 'h' }));
     assert.match(next, /^This needs a sign-in\. It is free\./);
     assert.doesNotMatch(next, /damaged/);
     assert.equal(link(next), link(first), 'the same link is kept');
@@ -503,7 +503,7 @@ test('R3: a damaged file the person then deletes: the next answer no longer says
 
 test('R3: a link waiting for a no-key tool, then a saved key is rejected: the answer says so', async () => {
   await withMcp(async ({ cfgFile, call }) => {
-    const first = textOf(await call('xlsx_upload_link', {}));
+    const first = textOf(await call('xlsx_read_handle', { workbook_handle: 'h' }));
     assert.match(first, /^This needs a sign-in\./);
     fs.writeFileSync(cfgFile, '{"client_id":"c","api_key":"xfa_old_key"}');
     const next = textOf(await call());
@@ -514,7 +514,7 @@ test('R3: a link waiting for a no-key tool, then a saved key is rejected: the an
 
 test('R3: a link waiting for a no-key tool, then the saved file is damaged: the answer says so', async () => {
   await withMcp(async ({ cfgFile, call }) => {
-    const first = textOf(await call('xlsx_upload_link', {}));
+    const first = textOf(await call('xlsx_read_handle', { workbook_handle: 'h' }));
     fs.writeFileSync(cfgFile, '{oops');
     const next = textOf(await call());
     assert.match(next, /damaged/);

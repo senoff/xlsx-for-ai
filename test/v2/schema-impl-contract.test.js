@@ -127,22 +127,13 @@ test('MUTATION CONTROL: the pre-fix merge (remote inputSchema wins) reintroduces
   const preFix = remote.map((t) => ({ ...bakedByName.get(t.name), ...t }));
   const byName = new Map(preFix.map((t) => [t.name, t]));
 
-  // (a) XLS-973 class — validateToolArgs rejects a schema-following call.
-  const uncallable = [];
-  for (const baked of KNOWN) {
-    const served = byName.get(baked.name);
-    const args = argsPerSchema(served.inputSchema);   // {file_b64: ...}
-    try {
-      validateToolArgs(baked.name, args);
-    } catch (e) {
-      if (e.code === 'MISSING_REQUIRED_ARG') uncallable.push(baked.name);
-    }
+  // (a) XLS-973 class — gone with XLS-12767: a file sent as file_b64 is still accepted (decoded here and sent as
+  //     raw bytes), so a schema-following call with the raw route contract is no longer uncallable and there is
+  //     no drift to reproduce. The served-schema check (b) below keeps its teeth.
+  for (const baked of KNOWN.filter((t) => t.name === 'xlsx_eval')) {
+    assert.doesNotThrow(() => validateToolArgs(baked.name, argsPerSchema(byName.get(baked.name).inputSchema)),
+      `${baked.name}: a call in the raw route shape still passes the client's own check`);
   }
-  assert.ok(uncallable.includes('xlsx_eval'),
-    'pre-fix merge must make xlsx_eval (XLS-973) uncallable — the reproduced defect');
-  assert.ok(uncallable.length > 0,
-    `pre-fix merge must reintroduce the uncallable drift for >=1 tool; got ${uncallable.length}. ` +
-    `If this is 0, the fix is not load-bearing and the contract test above has no teeth.`);
 
   // (b) XLS-873 class — the served schema is the raw route contract, not the
   //     baked one the client implements. Assert the schema-preservation

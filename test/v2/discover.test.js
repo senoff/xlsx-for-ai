@@ -392,3 +392,27 @@ test('XLS-12573 F2: a usable live-only schema is kept', () => {
   assert.equal(merged.length, 1);
   assert.deepEqual(merged[0].inputSchema.required, ['a']);
 });
+
+// ---------------------------------------------------------------------------
+// XLS-12767: a file is a path on this computer. A tool baked from the live list is shown with file_path
+// (and out_path where it gives a file back), never with the packed input the live entry lists.
+// ---------------------------------------------------------------------------
+
+test('XLS-12767: a live generated-floor entry is shown with file_path, and out_path only where it is not read-only', () => {
+  const { TOOLS } = require('../../mcp.js');
+  const live = [
+    { name: 'shopify_ups_feed', annotations: { readOnlyHint: false }, inputSchema: { type: 'object', properties: { file: { type: 'object' }, file_b64: { type: 'string' }, file_text: { type: 'string' }, options: { type: 'object' } }, required: [] } },
+    { name: 'csv_check', annotations: { readOnlyHint: true }, inputSchema: { type: 'object', properties: { file: { type: 'object' }, file_b64: { type: 'string' } }, required: ['file_b64'] } },
+  ];
+  const merged = _internal.mergeTools(live, TOOLS);
+  const ups = merged.find((t) => t.name === 'shopify_ups_feed').inputSchema;
+  const chk = merged.find((t) => t.name === 'csv_check').inputSchema;
+  for (const s of [ups, chk]) {
+    assert.ok('file_path' in s.properties, 'file_path is shown');
+    assert.ok(!('file_b64' in s.properties) && !('file' in s.properties), 'no packed input is shown');
+  }
+  assert.ok('file_text' in ups.properties, 'what the service lists besides the file stays');
+  assert.ok('out_path' in ups.properties, 'a tool that gives a file back shows out_path');
+  assert.ok(!('out_path' in chk.properties), 'a read-only tool does not');
+  assert.deepEqual(chk.required, ['file_path'], 'a required file is required by its path');
+});

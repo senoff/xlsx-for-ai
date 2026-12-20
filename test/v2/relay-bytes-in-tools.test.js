@@ -22,20 +22,22 @@
 const { test } = require('node:test');
 const assert = require('node:assert');
 const { dispatchTool } = require('../../mcp.js');
+const { doorFetch } = require('./helpers/door-fetch');
 
-const B64 = Buffer.from('Handle,Title\nwidget,Blue Widget\n').toString('base64');
+// Bytes differ per tool: the same bytes again in one process are not sent again (XLS-12767), and each case must send its own.
+const b64For = (tag) => Buffer.from(`Handle,Title\nwidget,Blue Widget ${tag}\n`).toString('base64');
 
-/** Run a dispatch with `fetch` stubbed, and return every request that reached the wire. */
+/** Run a dispatch with `fetch` stubbed, and return every tool request that reached the wire (and the bytes PUT to the upload link). */
 async function captureWire(name, args) {
   const wire = [];
   const realFetch = globalThis.fetch;
-  globalThis.fetch = async (url, init) => {
-    wire.push({ url: String(url), body: JSON.parse(init.body) });
+  globalThis.fetch = doorFetch(async (url, init) => {
+    wire.push({ url, body: JSON.parse(init.body) });
     return new Response(JSON.stringify({ content: [{ type: 'text', text: 'ok' }] }), {
       status: 200,
       headers: { 'content-type': 'application/json' },
     });
-  };
+  }, captureWire.uploaded = []);
   try {
     await dispatchTool(name, args);
   } finally {
@@ -55,7 +57,7 @@ const BYTES_IN_TOOLS = [
 
 for (const name of BYTES_IN_TOOLS) {
   test(`${name}: relays caller-supplied file_b64 to the wire (never demands a file_path)`, async () => {
-    const wire = await captureWire(name, { file_b64: B64, filename: 'broken.csv' });
+    const wire = await captureWire(name, { file_b64: b64For(name), filename: 'broken.csv' });
 
     // (1) It reached the wire at all. Before the fix this was 0 — the TypeError fired
     //     inside the relay and the call died on the user's machine.
@@ -69,12 +71,15 @@ for (const name of BYTES_IN_TOOLS) {
 
     // (3) The caller's bytes arrived intact — not dropped, not re-encoded, not undefined.
     //     This is the assertion a mere "did not throw" test would miss.
-    assert.equal(wire[0].body.file_b64, B64, `${name} did not forward the caller's bytes`);
+    //     (XLS-12767: as raw bytes put to an upload link, and a handle in the call; never packed text.)
+    assert.deepEqual(captureWire.uploaded, [Buffer.from(b64For(name), 'base64')], `${name} did not send the caller's bytes`);
+    assert.equal(wire[0].body.file_handle, 'h1', `${name} did not call with the handle`);
+    assert.ok(!('file_b64' in wire[0].body), `${name} sent packed text`);
     assert.equal(wire[0].body.filename, 'broken.csv', `${name} dropped the filename`);
   });
 }
 
-test('the path-in class is untouched: a file_path tool still gets read and encoded', async () => {
+test('the path-in class is untouched: a file_path tool still gets read and sent', async () => {
   // The regression guard on the other half of the contract — the fix must not have
   // turned the workhorse relay into a bytes-only path.
   const os = require('node:os');
@@ -85,11 +90,9 @@ test('the path-in class is untouched: a file_path tool still gets read and encod
   try {
     const wire = await captureWire('xlsx_list_sheets', { file_path: p });
     assert.equal(wire.length, 1, 'the path-in relay stopped reaching the wire');
-    assert.equal(
-      wire[0].body.file_b64,
-      fs.readFileSync(p).toString('base64'),
-      'the path-in relay no longer encodes the file it read',
-    );
+    assert.deepEqual(captureWire.uploaded, [fs.readFileSync(p)], 'the path-in relay no longer sends the file it read');
+    assert.equal(wire[0].body.file_handle, 'h1');
+    assert.ok(!('file_b64' in wire[0].body), 'the path-in relay sent packed text');
   } finally {
     fs.unlinkSync(p);
   }

@@ -52,11 +52,16 @@ function startStub() {
     cfg: {},
   };
   let port;
+  const uploads = new Map(); // token -> {handle, parts}
+  const files = new Map();   // handle -> the bytes that arrived
+  const sentFiles = [];      // per answered tool call: the files its handles name (aligned with state.toolBodies)
 
   const server = http.createServer((req, res) => {
     let body = '';
-    req.on('data', (c) => { body += c; });
+    const rawChunks = [];
+    req.on('data', (c) => { body += c; rawChunks.push(c); });
     req.on('end', async () => {
+      const rawBody = Buffer.concat(rawChunks);
       res.setHeader('Content-Type', 'application/json');
       const send = (status, obj, headers) => {
         res.statusCode = status;
@@ -129,23 +134,49 @@ function startStub() {
         if (Array.isArray(state.cfg.catalog)) return send(200, { tools: state.cfg.catalog });
         return send(404, {});
       }
+      // XLS-12767: the upload door. A file goes to a link (whole, or in parts), and the tool call then carries its
+      // handle. The link request is not counted as a tool request when it is answered (the call it belongs to is
+      // the one request); it is counted when it is refused, as a refused call always was.
+      if (req.method === 'PUT' || req.method === 'HEAD') {
+        const up = uploads.get(req.url.slice(3));
+        if (!req.url.startsWith('/u/') || !up) return send(404, {});
+        if (req.method === 'HEAD') return send(204, undefined, { 'Upload-Offset': String(up.parts.reduce((n, b) => n + b.length, 0)) });
+        const m = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(req.headers['content-range'] || '');
+        up.parts.push(rawBody);
+        const have = up.parts.reduce((n, b) => n + b.length, 0);
+        if (!m || have >= Number(m[3])) files.set(up.handle, Buffer.concat(up.parts));
+        return send(200, { ok: true, complete: !m || have >= Number(m[3]), offset: have });
+      }
+      const isLink = req.url === '/api/v1/tools/xlsx_upload_link';
+      const serveLink = () => {
+        const token = `T${uploads.size + 1}x${Math.random().toString(36).slice(2)}`; const handle = `stub_handle_${uploads.size + 1}`;
+        uploads.set(token, { handle, parts: [] });
+        return send(200, { content: [{ type: 'text', text: 'Upload link ready' }], _meta: { upload_url: `http://127.0.0.1:${port}/u/${token}`, file_handle: handle } });
+      };
       if (req.url.startsWith('/api/v1/tools/')) {
-        state.toolRequests.push({ url: req.url, auth: req.headers.authorization || null, agent: req.headers['x-xfa-agent'] || null, headers: req.headers });
-        if (state.cfg.toolDelayMs) await new Promise((r) => setTimeout(r, state.cfg.toolDelayMs));
+        const record = () => state.toolRequests.push({ url: req.url, auth: req.headers.authorization || null, agent: req.headers['x-xfa-agent'] || null, headers: req.headers });
+        if (!isLink) record();
+        if (state.cfg.toolDelayMs && !isLink) await new Promise((r) => setTimeout(r, state.cfg.toolDelayMs));
         if (!req.headers.authorization && state.cfg.keylessOpen) {
           const refused = require('../fixtures/keyless-refused.json').includes(req.url.split('/').pop());
           if (refused) {
+            if (isLink) record();
             state.unauthorizedToolCalls += 1;
             return send(401, { error: { code: 'unauthorized', message: 'Invalid or missing API key. Without a key, a call cannot use a stored file, handle, job or session, send outbound, or use a connected account; send the file in the call itself, or sign in.' } });
           }
+          if (isLink) return serveLink();
           return send(200, { content: [{ type: 'text', text: 'STUB KEYLESS RESULT' }] });
         }
         if (!keyOk(req.headers.authorization)) {
+          if (isLink) record();
           state.unauthorizedToolCalls += 1;
           return send(401, { error: { code: 'unauthorized', message: 'Invalid or missing API key' } });
         }
+        if (isLink) return serveLink();
         state.toolCalls.push(req.url);
         try { state.toolBodies.push(JSON.parse(body || '{}')); } catch (_) { state.toolBodies.push(null); }
+        const sentBody = state.toolBodies[state.toolBodies.length - 1] || {};
+        sentFiles.push(['file_handle', 'file_a_handle', 'file_b_handle', 'base_file_handle'].filter((k) => files.has(sentBody[k])).map((k) => files.get(sentBody[k])));
         const headers = state.cfg.toolHeaders || {};
         // Scripted answer for a signed-in call: { status, body } (402, 429, 501, ...).
         if (state.cfg.toolResponse) {
@@ -163,6 +194,7 @@ function startStub() {
       resolve({
         base: `http://127.0.0.1:${port}`,
         state,
+        sentFiles,
         close: () => new Promise((r) => server.close(r)),
       });
     });
