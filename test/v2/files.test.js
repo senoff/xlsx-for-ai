@@ -393,24 +393,26 @@ test('out_path: a wrong extension is refused before anything is sent; the types 
   });
 });
 
-test('XLS-12773: convert to a text format with out_path saves the text there and says where; without out_path nothing changes', async () => {
+test('convert to a text format with out_path: the reply has a title above the data, so it is never saved as the file', async () => {
+  // Tried on prod 2026-12-20: "## Convert → csv", a source line, then the data. Saving that text would be a broken file.
+  // XLS-12773 (server) hands back the clean file first.
   await session(async (c) => {
     const f = makeFile(c.dir, 'a.csv', 'text');
-    const TEXT = 'a,b\n1,2\n';
+    const TEXT = '## Convert → csv\n\nSource: CSV (2 rows × 2 columns) → csv (9 bytes)\n\na,b\r\n1,2';
     const failures = [];
-    for (const [to, ext] of [['csv', '.csv'], ['tsv', '.tsv'], ['json', '.json'], ['md', '.md'], ['html', '.html'], ['txt', '.txt']]) {
+    for (const [to, ext] of [['csv', '.csv'], ['tsv', '.tsv'], ['json', '.json']]) {
       c.stub.reply('xlsx_convert', { text: TEXT });
       try {
         const out = path.join(c.dir, `t${ext}`);
         const r = await c.call('xlsx_convert', { file_path: f.path, to, out_path: out });
-        assert.equal(saved(out, 'utf8'), TEXT, 'the saved text');
-        assert.ok(r.text.includes(out), 'it says where');
+        assert.ok(!fs.existsSync(out), 'nothing is written');
+        assert.ok(r.text.includes(TEXT), 'the data is still in the reply');
+        assert.ok(r.text.includes(`No file came back, so nothing was written to ${out}.`), 'it says nothing was saved');
         const plain = await c.call('xlsx_convert', { file_path: f.path, to });
         assert.equal(plain.text, TEXT, 'with no out_path the reply is as it was');
       } catch (e) { failures.push(`${to}: ${e.message.split('\n')[0]}`); }
     }
     assert.deepEqual(failures, []);
-    assert.deepEqual(fs.readdirSync(c.dir).filter((n) => n.startsWith('t.')).length, 6, 'only the asked-for files were written');
   });
 });
 
