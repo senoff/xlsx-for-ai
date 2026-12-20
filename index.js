@@ -90,6 +90,7 @@ async function runClean(opts, absPath) {
     result = await callTool('xlsx_data_clean', body);
   } catch (err) {
     process.stderr.write(friendlyCliError('xlsx-for-ai --clean', err) + '\n');
+    await releaseAll();
     process.exit(exitCodeFor(err));
   }
 
@@ -414,6 +415,7 @@ async function runHealSubcommand(rest) {
       // terminal or CI logs by default. Same sanitization shape
       // the other subcommands use for API failures.
       process.stderr.write(friendlyCliError('xlsx-for-ai heal --diagnose-only', err) + '\n');
+      await releaseAll();
       process.exit(exitCodeFor(err));
     }
     const meta = (result && result._meta) || {};
@@ -445,6 +447,7 @@ async function runHealSubcommand(rest) {
       result = await callTool('xlsx_healer_intent', body);
     } catch (err) {
       process.stderr.write(friendlyCliError(`xlsx-for-ai heal ${healLabel}`, err) + '\n');
+      await releaseAll();
       process.exit(exitCodeFor(err));
     }
   } else {
@@ -472,6 +475,7 @@ async function runHealSubcommand(rest) {
       // (above) maps known codes to canned messages; raw err.message
       // only surfaces with XFA_DEBUG=1 for incident triage.
       process.stderr.write(friendlyCliError(`xlsx-for-ai heal ${healLabel}`, err) + '\n');
+      await releaseAll();
       process.exit(exitCodeFor(err));
     }
   }
@@ -614,6 +618,7 @@ async function callServerForStamp(tool, body, explicitOutPath, sourcePath, sidec
     result = await callTool(tool, body);
   } catch (err) {
     process.stderr.write(friendlyCliError(`xlsx-for-ai ${tool}`, err) + '\n');
+    await releaseAll();
     process.exit(exitCodeFor(err));
   }
   const meta = result._meta || {};
@@ -809,6 +814,7 @@ async function main() {
     result = await callTool('xlsx_read', body);
   } catch (err) {
     process.stderr.write(friendlyCliError('xlsx-for-ai', err) + '\n');
+    await releaseAll();
     process.exit(exitCodeFor(err));
   }
 

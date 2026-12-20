@@ -1846,8 +1846,7 @@ async function dispatchTool(name, args) {
       err.code = 'MISSING_TOKEN';
       throw err;
     }
-    // fileToB64 enforces existence + extension allowlist (H1 fix) — only
-    // spreadsheet extensions (.xlsx, .xlsm, etc.) are permitted here.
+    // The file opener enforces existence + extension allowlist (H1 fix).
     const body = {
       file_path: args.file_path,
       channel: args.channel,
@@ -1875,8 +1874,7 @@ async function dispatchTool(name, args) {
       err.code = 'MISSING_TOKEN';
       throw err;
     }
-    // fileToB64 enforces existence + extension allowlist (H1 fix) — only
-    // spreadsheet extensions (.xlsx, .xlsm, etc.) are permitted here.
+    // The file opener enforces existence + extension allowlist (H1 fix).
     const body = {
       file_path: args.file_path,
       team_id: args.team_id,
@@ -2294,7 +2292,7 @@ async function upgradeCatalogInBackground(server, swap) {
     return;
   }
 
-  const upgraded = sanitizeForMcp(applyAnnotations(catalog.tools.map(localSchema)));
+  const upgraded = sanitizeForMcp(applyAnnotations(catalog.tools));
   swap(upgraded);
   process.stderr.write(`xlsx-for-ai-mcp: tool catalog source=${catalog.source} count=${upgraded.length}\n`);
 
