@@ -12,6 +12,14 @@ The 1.5.x line stays maintained on `main` — existing users keep working withou
 - Claude Code plugin 0.3.0, built to pass the plugin directory's rules for unverified organizations: the plugin no longer ships a SessionStart hook, the install-id `headersHelper` script, or the `paths` key in the skill's frontmatter. The tools are listed after sign-in (through the normal /mcp sign-in), not before. The 69-tool session-start list and its generator are removed (XLS-12033).
 - Claude Code plugin 0.2.0: the xlsx-for-ai tools appear as soon as Claude Code restarts, before sign-in, and the first tool call answers a sign-in link and code. There is no /mcp step any more. The plugin keeps a random install id in its own data folder (readable by the user only) and sends it as the `x-xfa-install` header through a small `headersHelper` script (XLS-11647).
 
+## [4.5.0]
+
+- Big files work: a file on your computer of any size the service accepts is sent up through an upload link, so it no longer has to fit in one request (XLS-12767).
+- A result you ask to save is saved. When you give a save place (`out_path`), the file lands there, for every tool that returns a file.
+- A save place spelled another way (`outPath`, `Out_Path`, in `options`) or a local file path in the wrong place is understood, or you are told what to change. It is no longer sent to the service in silence (XLS-12795). This covers a save place or local file spelled or placed wrongly. It does not cover a path hidden under a name we do not know deep inside a tool's own data, or a path typed into a text, number or yes/no setting.
+- The copy we hold is given back: a file the package downloads from a link is kept as a temporary copy, and that copy is now removed every time the command ends, including an early stop or an error (XLS-12767).
+- The tool list built into the package now shows the settings the service takes today, including `file_url`, `file_handle` and `file_text` on the check and privacy tools (XLS-12795).
+
 ## [4.4.0]
 
 - The MCP server answers with no sign-in. A tool that needs one shows a link and a short code. A saved key that is damaged, or a key in `XLSX_FOR_AI_KEY` that is rejected, stops the request and says how to fix it; neither ever falls back to no key (XLS-12664).
