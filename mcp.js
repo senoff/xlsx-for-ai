@@ -25,6 +25,7 @@ const { surface4xx, surface5xx, scrubSensitive, surfaceAutomated401 } = require(
 const { looksLikeLink, LINK_NOT_SUPPORTED_MESSAGE, fileTooLargeSentence } = require('./lib/read-file');
 const { downloadLink, linkFailedSentence } = require('./lib/fetch-link');
 const { AsyncLocalStorage } = require('async_hooks');
+const { checkArgs, placeInside } = require('./lib/args');
 const { SUNSET_NOTICE_MCP, appendNotice } = require('./lib/notices');
 const { updateNotice } = require('./lib/auto-upgrade');
 const fs                   = require('fs');
@@ -90,6 +91,7 @@ const TOOLS = [
       type: 'object',
       properties: {
         file_path: { type: 'string', description: 'Absolute path to the .xlsx file. Pass the path string AS-IS — do NOT read, open, or base64-encode the file; the client handles all file I/O. The base64 surface in this connector is OUTPUT-only (_meta.file_b64).' },
+        range: { type: 'string' },
         sheet:     { type: 'string', description: 'Limit to one sheet (default: all).' },
       },
       required: ['file_path'],
@@ -223,6 +225,11 @@ const TOOLS = [
       properties: {
         file_path: { type: 'string', description: 'Absolute path to the source .xlsx file. Pass the path string AS-IS — do NOT read, open, or base64-encode the file; the client handles all file I/O.' },
         out_path:  { type: 'string', description: 'Destination for the redacted .xlsx file.' },
+        mode: { enum: ['pii', 'scaffold', 'none'], type: 'string' },
+        strip_comments: { type: 'boolean' },
+        strip_formulas: { type: 'boolean' },
+        strip_macros: { type: 'boolean' },
+        strip_metadata: { type: 'boolean' },
       },
       required: ['file_path', 'out_path'],
     },
@@ -543,6 +550,15 @@ const TOOLS = [
           properties: {
             trailing_threshold: { type: 'integer', minimum: 1, maximum: 100, description: 'Min consecutive noise rows to flag (default 3).' },
             header_scan_depth: { type: 'integer', minimum: 2, maximum: 50, description: 'Rows to scan for header inference (default 10).' },
+            auto_accept_above: { maximum: 1, minimum: 0, type: 'number' },
+            column_roles: { additionalProperties: { enum: ['numeric_measurement', 'categorical', 'identity_pii', 'date', 'free_text'], type: 'string' }, description: 'Caller-forced column roles, keyed "<sheet>!<COL>" where <COL> is a column LETTER (header names are not accepted here).', type: 'object' },
+            date_ratio_threshold: { maximum: 1, minimum: 0, type: 'number' },
+            dedup_compare_columns: { description: 'duplicate_data_row: restrict the duplicate comparison to these columns. Each entry is a column letter ("A", "B", ..., "XFD") or the exact header text of the sheet\'s header row ("Vendor"); header names are matched after trimming and resolved once the header row is found. A name that matches no column, or two columns, is a 400 invalid_option_value that lists the headers seen (use a letter to pick one of two same-named columns). Omit to compare every column.', items: { type: 'string' }, type: 'array' },
+            dedup_ignore_case: { type: 'boolean' },
+            identity_uniqueness_threshold: { maximum: 1, minimum: 0, type: 'number' },
+            impute_fixed_value: { type: 'number' },
+            impute_strategy: { enum: ['mean', 'median', 'mode', 'fixed'], type: 'string' },
+            numeric_ratio_threshold: { maximum: 1, minimum: 0, type: 'number' },
             na_canonical: { type: 'string', description: 'Replacement value for NA tokens. "" (default), "null", "(blank)", or any string.' },
           },
         },
@@ -622,6 +638,7 @@ const TOOLS = [
       type: 'object',
       properties: {
         file_path: { type: 'string', description: 'Absolute path to the .xlsx file. Pass the path string AS-IS — do NOT read, open, or base64-encode the file; the client handles all file I/O. The base64 surface in this connector is OUTPUT-only (_meta.file_b64).' },
+        limit: { maximum: 5000, minimum: 1, type: 'integer' },
         sheet: { type: 'string', description: 'Optional: restrict to a specific sheet.' },
       },
       required: ['file_path'],
@@ -657,6 +674,7 @@ const TOOLS = [
       type: 'object',
       properties: {
         file_path: { type: 'string', description: 'Absolute path to the .xlsx file. Pass the path string AS-IS — do NOT read, open, or base64-encode the file; the client handles all file I/O. The base64 surface in this connector is OUTPUT-only (_meta.file_b64).' },
+        limit: { maximum: 5000, minimum: 1, type: 'integer' },
         sheet: { type: 'string', description: 'Optional: restrict to a specific sheet.' },
       },
       required: ['file_path'],
@@ -675,6 +693,7 @@ const TOOLS = [
       type: 'object',
       properties: {
         file_path: { type: 'string', description: 'Absolute path to the .xlsx file. Pass the path string AS-IS — do NOT read, open, or base64-encode the file; the client handles all file I/O. The base64 surface in this connector is OUTPUT-only (_meta.file_b64).' },
+        limit: { maximum: 5000, minimum: 1, type: 'integer' },
         sheet: { type: 'string', description: 'Optional: restrict to a specific sheet.' },
       },
       required: ['file_path'],
@@ -743,6 +762,7 @@ const TOOLS = [
       type: 'object',
       properties: {
         file_path: { type: 'string', description: 'Absolute path to the .xlsx file. Pass the path string AS-IS — do NOT read, open, or base64-encode the file; the client handles all file I/O. The base64 surface in this connector is OUTPUT-only (_meta.file_b64).' },
+        limit: { maximum: 5000, minimum: 1, type: 'integer' },
         sheet: { type: 'string', description: 'Optional: restrict to a specific sheet.' },
       },
       required: ['file_path'],
@@ -861,6 +881,7 @@ const TOOLS = [
       type: 'object',
       properties: {
         file_path: { type: 'string', description: 'Absolute path to the .xlsx file. Pass the path string AS-IS — do NOT read, open, or base64-encode the file; the client handles all file I/O. The base64 surface in this connector is OUTPUT-only (_meta.file_b64).' },
+        limit: { maximum: 1000, minimum: 1, type: 'integer' },
         sheet: { type: 'string', description: 'Optional: restrict to a specific sheet.' },
       },
       required: ['file_path'],
@@ -878,6 +899,7 @@ const TOOLS = [
       type: 'object',
       properties: {
         file_path: { type: 'string', description: 'Absolute path to the .xlsx file. Pass the path string AS-IS — do NOT read, open, or base64-encode the file; the client handles all file I/O. The base64 surface in this connector is OUTPUT-only (_meta.file_b64).' },
+        limit: { maximum: 500, minimum: 1, type: 'integer' },
         sheet: { type: 'string', description: 'Optional: restrict to a specific sheet.' },
       },
       required: ['file_path'],
@@ -913,6 +935,7 @@ const TOOLS = [
       type: 'object',
       properties: {
         file_path: { type: 'string', description: 'Absolute path to the .xlsx file. Pass the path string AS-IS — do NOT read, open, or base64-encode the file; the client handles all file I/O. The base64 surface in this connector is OUTPUT-only (_meta.file_b64).' },
+        limit: { maximum: 1000, minimum: 1, type: 'integer' },
         sheet: { type: 'string', description: 'Optional: restrict to a specific sheet.' },
         detailed: { type: 'boolean', description: 'If true, return per-cell breakdown (capped at 1000 cells). Default false (per-sheet rollup).' },
       },
@@ -1266,6 +1289,7 @@ try {
         known.add(t.name);
       }
     }
+    require('./lib/floor-extras').addFloorExtras(TOOLS);
   }
 } catch (e) {
   // Swallow ONLY "the generated floor isn't there" (from-source checkout before
@@ -1628,8 +1652,13 @@ function oldHabit(args) {
   return rest;
 }
 
-async function dispatchTool(name, args) {
-  args = oldHabit(args);
+async function dispatchTool(name, given) {
+  const { args, note, refused } = checkArgs(name, oldHabit(given), schemaFor(name));
+  if (refused) return { isError: true, content: [{ type: 'text', text: refused }] };
+  return appendNotice(await withLinkCopies(args, () => runChecked(name, args)), note);
+}
+
+async function runChecked(name, args) {
   // Defensive validation — runs first so a base64 misread or missing
   // file_path produces an actionable error instead of an opaque server
   // failure or a base64-bash-hang.
@@ -1680,6 +1709,8 @@ async function dispatchTool(name, args) {
         throw err;
       }
       spec = JSON.parse(fs.readFileSync(resolvedSpecPath, 'utf8'));
+      const hit = placeInside(spec, schemaFor(name).properties.spec, 'spec');
+      if (hit) return { isError: true, content: [{ type: 'text', text: `"${hit}" in the spec file is not part of a spec, so nothing was sent. The place to save goes in out_path.` }] };
     }
     const writeBody = { spec };
     if (args.base_file_path) writeBody.base_file_path = args.base_file_path;
@@ -2018,6 +2049,7 @@ async function dispatchTool(name, args) {
   if (args.sheet !== undefined) opts.sheet = args.sheet;
   if (args.limit !== undefined) opts.limit = args.limit;
   if (args.detailed !== undefined) opts.detailed = args.detailed;
+  if (args.range !== undefined) opts.range = args.range;
 
   // A tool the service lists may take no file at all; then there is nothing to send.
   let body;
@@ -2036,7 +2068,7 @@ async function dispatchTool(name, args) {
     // that are the client's own (file_path, out_path, and sheet/limit/detailed, which are
     // sent inside `options`) are not sent at the top level.
     const rest = { ...args };
-    for (const k of ['file_path', 'out_path', 'sheet', 'limit', 'detailed', 'options']) delete rest[k];
+    for (const k of ['file_path', 'out_path', 'sheet', 'limit', 'detailed', 'range', 'options']) delete rest[k];
     // Only arguments the tool's catalog schema declares are forwarded (a tool the client has
     // no schema for keeps the service's own validation as the check).
     const declared = schemaFor(name);
@@ -2169,7 +2201,7 @@ async function main() {
       // With no key at all the call goes out with no key; the service says if the tool needs a sign-in.
       if (keyState().state === 'damaged') return await signInReply(name, 'damaged');
       const callArgs = args || {};
-      const result = await withLinkCopies(callArgs, () => dispatchTool(name, callArgs));
+      const result = await dispatchTool(name, callArgs);
       // Pass API response through verbatim (citation footer + _meta preserved);
       // a notice the person needs, if any, rides along as one more text block.
       return withNotices(result);

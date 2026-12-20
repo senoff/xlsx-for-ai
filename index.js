@@ -122,7 +122,7 @@ async function runClean(opts, absPath) {
     }
     if (path.resolve(outPath) === path.resolve(absPath)) {
       process.stderr.write('xlsx-for-ai --clean: refusing to overwrite source; set XFA_CLEAN_OUT to an explicit output path\n');
-      process.exit(1);
+      await releaseAll(); process.exit(1);
     }
     try {
       fs.writeFileSync(outPath, Buffer.from(packedResult(result), 'base64'));
@@ -132,7 +132,7 @@ async function runClean(opts, absPath) {
       // missing directory / permissions / disk-full. Wrap so the
       // user sees a clear error + exit code, not a stack trace.
       process.stderr.write(`xlsx-for-ai --clean: failed to write ${outPath}: ${e.message}\n`);
-      process.exit(1);
+      await releaseAll(); process.exit(1);
     }
   }
 }
@@ -498,13 +498,13 @@ async function runHealSubcommand(rest) {
       process.stderr.write(
         'xlsx-for-ai heal: refusing to overwrite source — pass --out <other-path> or --mode in_place\n',
       );
-      process.exit(2);
+      await releaseAll(); process.exit(2);
     }
     try {
       fs.writeFileSync(resolvedOut, Buffer.from(packedResult(result), 'base64'));
     } catch (e) {
       process.stderr.write(`xlsx-for-ai heal: failed to write ${resolvedOut}: ${e.message}\n`);
-      process.exit(4);
+      await releaseAll(); process.exit(4);
     }
     process.stderr.write(`Wrote ${resolvedOut}\n`);
   }
@@ -630,10 +630,10 @@ async function callServerForStamp(tool, body, explicitOutPath, sourcePath, sidec
   }
   if (path.resolve(outPath) === path.resolve(sourcePath)) {
     process.stderr.write(`xlsx-for-ai ${tool}: refusing to overwrite source — pass --out <other-path>\n`);
-    process.exit(2);
+    await releaseAll(); process.exit(2);
   }
   try { fs.writeFileSync(outPath, Buffer.from(packedResult(result), 'base64')); }
-  catch (e) { process.stderr.write(`xlsx-for-ai ${tool}: failed to write ${outPath}: ${e.message}\n`); process.exit(4); }
+  catch (e) { process.stderr.write(`xlsx-for-ai ${tool}: failed to write ${outPath}: ${e.message}\n`); await releaseAll(); process.exit(4); }
   process.stderr.write(`Wrote ${outPath}\n`);
   return result;
 }
@@ -838,7 +838,8 @@ function printNotices() {
   }
 }
 
-main().then(releaseAll).catch((err) => {
+main().then(releaseAll).catch(async (err) => {
   process.stderr.write(friendlyCliError('xlsx-for-ai', err) + '\n');
+  await releaseAll();
   process.exit(1);
 });
