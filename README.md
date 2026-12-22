@@ -531,7 +531,7 @@ KEY=$(curl -fsS --max-time 30 -XPOST https://api.xlsx-for-ai.dev/api/v1/clients 
 [ -n "$KEY" ] && [ "$KEY" != null ] || { echo "key issuance failed"; exit 1; }
 
 curl -fsS --max-time 120 -XPOST https://api.xlsx-for-ai.dev/api/v1/tools/xlsx_convert \
-  --data-binary @<(base64 < report.xlsx | tr -d '\n' | jq -Rs '{file_b64: ., to: "md"}') \
+  --data-binary @<(base64 < report.xlsx | tr -d '\n' | jq -Rs '{file_b64: ., to: "md", return_as: "text"}') \
   -H 'Content-Type: application/json' \
   --config - <<CFG
 header = "Authorization: Bearer $KEY"
