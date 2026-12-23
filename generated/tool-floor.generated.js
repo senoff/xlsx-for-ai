@@ -155,6 +155,11 @@ const GENERATED_FLOOR_TOOLS = [
     "description": "Produce Shopify products import CSV from Printful catalog",
     "inputSchema": {
       "properties": {
+        "file_handle": {
+          "description": "The Printful catalog snapshot JSON file (from printful_catalog_pull), uploaded through xlsx_upload_link.",
+          "maxLength": 128,
+          "type": "string"
+        },
         "filename": {
           "description": "Output filename stem (optional).",
           "type": "string"
@@ -164,13 +169,11 @@ const GENERATED_FLOOR_TOOLS = [
           "type": "number"
         },
         "snapshot_b64": {
-          "description": "Base64-encoded Printful catalog snapshot JSON (from printful_catalog_pull).",
+          "deprecated": true,
+          "description": "Deprecated: send file_handle instead. Still accepted.",
           "type": "string"
         }
       },
-      "required": [
-        "snapshot_b64"
-      ],
       "type": "object"
     }
   },
@@ -201,6 +204,11 @@ const GENERATED_FLOOR_TOOLS = [
     "description": "Produce Shopify products import CSV from Printify catalog",
     "inputSchema": {
       "properties": {
+        "file_handle": {
+          "description": "The Printify catalog snapshot JSON file (from printify_catalog_pull), uploaded through xlsx_upload_link.",
+          "maxLength": 128,
+          "type": "string"
+        },
         "filename": {
           "description": "Output filename stem (optional).",
           "type": "string"
@@ -210,13 +218,11 @@ const GENERATED_FLOOR_TOOLS = [
           "type": "number"
         },
         "snapshot_b64": {
-          "description": "Base64-encoded Printify catalog snapshot JSON (from printify_catalog_pull).",
+          "deprecated": true,
+          "description": "Deprecated: send file_handle instead. Still accepted.",
           "type": "string"
         }
       },
-      "required": [
-        "snapshot_b64"
-      ],
       "type": "object"
     }
   },
