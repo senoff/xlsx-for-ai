@@ -264,7 +264,7 @@ test('a full store: everything not in use is given back, then one more try; stil
     c.stub.cfg.fullOnce = true; c.stub.cfg.stuck = true;
     const r = await list(c, makeFile(c.dir, 'a.csv', 'stuck'));
     assert.equal(r.isError, true);
-    assert.match(r.text, /there is no room for this file right now; try again in an hour/);
+    assert.match(r.text, /there is no room for this file right now; a copy is removed 60 minutes after your last request on it, so try again later/);
   }, { signedIn: true });
 });
 
