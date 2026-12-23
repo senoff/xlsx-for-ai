@@ -94,6 +94,6 @@ It's a small tool. It just happens to fix the one thing standing between AI assi
 
 ## Privacy contract
 
-The tool is a thin client over a hosted API, so the workbook you point it at is transmitted to `https://api.xlsx-for-ai.dev` over HTTPS to be processed — that's how the rendering and analysis happen. Files are processed in memory and are **not** persisted beyond the duration of a single request. No sign-in is needed to get an answer in an editor or desktop app; a tool that needs one shows a link (`xlsx-for-ai login` signs in ahead of time, by email link or Google).
+The tool is a thin client over a hosted API, so the workbook you point it at is transmitted to `https://api.xlsx-for-ai.dev` over HTTPS to be processed — that's how the rendering and analysis happen. Files are processed in memory. Your file is kept for 60 minutes after your last request on it, and never more than 24 hours after upload. No sign-in is needed to get an answer in an editor or desktop app; a tool that needs one shows a link (`xlsx-for-ai login` signs in ahead of time, by email link or Google).
 
 Telemetry is off by default. When you opt in with `xlsx-for-ai --enable-telemetry`, we capture only aggregate usage signals — call counts, error rates, file-size distributions tied to your client ID — never workbook content. `XFA_PRIVACY=strict` opts out of error-triggered capture entirely. See [PRIVACY.md](PRIVACY.md) for the full data-handling policy.
