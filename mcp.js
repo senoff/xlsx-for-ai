@@ -200,7 +200,7 @@ const TOOLS = [
         },
         base_file_path: {
           type: 'string',
-          description: 'Path to a workbook on this computer to edit. A copy is kept for up to 60 minutes. When omitted, a fresh workbook is created.',
+          description: 'Path to a workbook on this computer to edit. Your file is kept for 60 minutes after your last request on it, and never more than 24 hours after upload. When omitted, a fresh workbook is created.',
         },
       },
       // out_path is the typical caller's choice but not strictly required —

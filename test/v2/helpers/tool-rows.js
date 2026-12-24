@@ -33,6 +33,7 @@ const ROWS = {
   xlsx_stamp: { checks: [] }, xlsx_verify_stamp: {}, xlsx_receipt: { agent_name: 'test-agent' }, xlsx_verify_receipt: {},
   xlsx_healer_diagnose: {}, xlsx_healer_cure: { operation: 'make_standalone' }, xlsx_healer_simulate: { accessible_paths: ['/x'] },
   xlsx_healer_intent: { intent: 'make-it-work' },
+  importable_convert: { entity: 'products' },
   csv_check: {}, xlsx_check: {}, xlsx_intake_rows: {}, xlsx_pii_scan: {}, xlsx_pii_clean: { selection: { all: true } },
   xlsx_vault_scan: {}, xlsx_vault_cure: { selection: { all: true } },
   shopify_amazon_feed: {}, shopify_collections_import: {}, shopify_ebay_feed: { category_map: {}, options: {} },

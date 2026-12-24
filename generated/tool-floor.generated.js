@@ -92,6 +92,73 @@ const GENERATED_FLOOR_TOOLS = [
           "description": "Which Shopify entity to convert toward (e.g. \"products\"). Must be a registry-backed entity — call importable_entities for the valid set. An unknown value fails closed.",
           "type": "string"
         },
+        "file": {
+          "additionalProperties": false,
+          "description": "The spreadsheet file, handed off by a host that fills in the OpenAI file-parameter convention (openai/fileParams) from an uploaded or attached file. The server downloads download_url once, server-side; never a local sandbox path.",
+          "properties": {
+            "download_url": {
+              "description": "Temporary https URL to download the file. Valid only for this call.",
+              "maxLength": 8192,
+              "minLength": 1,
+              "type": "string"
+            },
+            "file_id": {
+              "description": "Host file identifier.",
+              "maxLength": 256,
+              "type": "string"
+            },
+            "file_name": {
+              "description": "Original file name (advisory only; never used as a path).",
+              "maxLength": 256,
+              "type": "string"
+            },
+            "mime_type": {
+              "description": "Declared MIME type (advisory only).",
+              "maxLength": 256,
+              "type": "string"
+            }
+          },
+          "required": [
+            "download_url",
+            "file_id"
+          ],
+          "type": "object"
+        },
+        "file_b64": {
+          "deprecated": true,
+          "description": "Deprecated: send file_url or file_handle instead. Still accepted.",
+          "type": "string"
+        },
+        "file_handle": {
+          "description": "Handle returned by xlsx_upload_link, once the user has uploaded the spreadsheet file on that page. Use this when the user attached the file in chat or has no link. Provide this OR file_url.",
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "file_name": {
+          "description": "File name with its extension (.csv, .tsv or .json), used with file_text.",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "file_sha256": {
+          "description": "Hex SHA-256 of the exact file_text UTF-8 text. Optional; checked when given.",
+          "maxLength": 64,
+          "minLength": 64,
+          "type": "string"
+        },
+        "file_text": {
+          "description": "Use only for a small CSV, TSV or JSON file whose full text you already have. Practical limit about 2,000 cells or 40 KB (the server hard cap is 256 KB); above that use file_url, or xlsx_upload_link and file_handle. Requires file_name. Never encode or retype a binary file by hand. Provide this OR file_url OR file_handle.",
+          "maxLength": 262144,
+          "minLength": 1,
+          "type": "string"
+        },
+        "file_url": {
+          "description": "https URL of the spreadsheet file (e.g. a shared Google Drive, Google Sheets, Dropbox, OneDrive or S3 link; must be viewable by anyone with the link). The server downloads it directly. Provide this OR file_handle.",
+          "maxLength": 8192,
+          "minLength": 1,
+          "type": "string"
+        },
         "filename": {
           "description": "Original filename (optional; used in ledger prose).",
           "type": "string"
@@ -110,6 +177,7 @@ const GENERATED_FLOOR_TOOLS = [
           "type": "string"
         },
         "workbook_handle": {
+          "description": "A stored upload from /api/v1/cache/finalize. Or send file_url, file_handle, or file_text with file_name.",
           "maxLength": 128,
           "minLength": 1,
           "pattern": "^[^\\u0000-\\u001f\\u007f\\s:*?\\[\\]]+$",
@@ -117,8 +185,7 @@ const GENERATED_FLOOR_TOOLS = [
         }
       },
       "required": [
-        "entity",
-        "workbook_handle"
+        "entity"
       ],
       "type": "object"
     }
@@ -155,6 +222,11 @@ const GENERATED_FLOOR_TOOLS = [
     "description": "Produce Shopify products import CSV from Printful catalog",
     "inputSchema": {
       "properties": {
+        "file_handle": {
+          "description": "The Printful catalog snapshot JSON file (from printful_catalog_pull), uploaded through xlsx_upload_link.",
+          "maxLength": 128,
+          "type": "string"
+        },
         "filename": {
           "description": "Output filename stem (optional).",
           "type": "string"
@@ -164,13 +236,11 @@ const GENERATED_FLOOR_TOOLS = [
           "type": "number"
         },
         "snapshot_b64": {
-          "description": "Base64-encoded Printful catalog snapshot JSON (from printful_catalog_pull).",
+          "deprecated": true,
+          "description": "Deprecated: send file_handle instead. Still accepted.",
           "type": "string"
         }
       },
-      "required": [
-        "snapshot_b64"
-      ],
       "type": "object"
     }
   },
@@ -201,6 +271,11 @@ const GENERATED_FLOOR_TOOLS = [
     "description": "Produce Shopify products import CSV from Printify catalog",
     "inputSchema": {
       "properties": {
+        "file_handle": {
+          "description": "The Printify catalog snapshot JSON file (from printify_catalog_pull), uploaded through xlsx_upload_link.",
+          "maxLength": 128,
+          "type": "string"
+        },
         "filename": {
           "description": "Output filename stem (optional).",
           "type": "string"
@@ -210,13 +285,11 @@ const GENERATED_FLOOR_TOOLS = [
           "type": "number"
         },
         "snapshot_b64": {
-          "description": "Base64-encoded Printify catalog snapshot JSON (from printify_catalog_pull).",
+          "deprecated": true,
+          "description": "Deprecated: send file_handle instead. Still accepted.",
           "type": "string"
         }
       },
-      "required": [
-        "snapshot_b64"
-      ],
       "type": "object"
     }
   },

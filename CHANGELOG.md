@@ -12,6 +12,12 @@ The 1.5.x line stays maintained on `main` — existing users keep working withou
 - Claude Code plugin 0.3.0, built to pass the plugin directory's rules for unverified organizations: the plugin no longer ships a SessionStart hook, the install-id `headersHelper` script, or the `paths` key in the skill's frontmatter. The tools are listed after sign-in (through the normal /mcp sign-in), not before. The 69-tool session-start list and its generator are removed (XLS-12033).
 - Claude Code plugin 0.2.0: the xlsx-for-ai tools appear as soon as Claude Code restarts, before sign-in, and the first tool call answers a sign-in link and code. There is no /mcp step any more. The plugin keeps a random install id in its own data folder (readable by the user only) and sends it as the `x-xfa-install` header through a small `headersHelper` script (XLS-11647).
 
+## [4.5.1]
+
+- The package and its docs now say how long a file is kept: 60 minutes after your last request on it, and never more than 24 hours after upload. The same holds for an edit session. Nothing about how the package works has changed (XLS-12921).
+- The tool list built into the package now includes the two newest catalog import tools, for Printful and Printify.
+- `importable_convert` in that list now takes a file link (`file_url`) and the other file inputs the service takes; only `entity` is required (XLS-12732).
+
 ## [4.5.0]
 
 - Big files work: a file on your computer of any size the service accepts is sent up through an upload link, so it no longer has to fit in one request (XLS-12767).

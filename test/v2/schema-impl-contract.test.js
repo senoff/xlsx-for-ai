@@ -159,11 +159,15 @@ function withServed(liveEntries, fn) {
   try { fn(); } finally { setServedCatalog(null); }
 }
 
+// XLS-12921: since engine XLS-12772 the two catalog imports require nothing (they
+// take file_handle), so the required-list fixtures use printful_catalog_pull.
+const CATALOG_IMPORTS = ['printful_catalog_import', 'printify_catalog_import'];
+
 test('XLS-12573: a generated-floor tool whose live schema drops a required arg is callable without it', () => {
-  const baked = TOOLS.find((t) => t.name === 'printful_catalog_import');
-  assert.deepEqual(baked.inputSchema.required, ['snapshot_b64'], 'fixture: baked copy requires snapshot_b64');
-  withServed([{ name: 'printful_catalog_import', inputSchema: { type: 'object', properties: { filename: { type: 'string' } } } }], () => {
-    assert.doesNotThrow(() => validateToolArgs('printful_catalog_import', {}));
+  const baked = TOOLS.find((t) => t.name === 'printful_catalog_pull');
+  assert.deepEqual(baked.inputSchema.required, ['product_ids'], 'fixture: baked copy requires product_ids');
+  withServed([{ name: 'printful_catalog_pull', inputSchema: { type: 'object', properties: { filename: { type: 'string' } } } }], () => {
+    assert.doesNotThrow(() => validateToolArgs('printful_catalog_pull', {}));
   });
 });
 
@@ -180,5 +184,15 @@ test('XLS-12573: a hand-authored tool keeps checking its baked required list whe
 });
 
 test('XLS-12573: with no served catalog set, the baked required list still applies', () => {
-  assert.throws(() => validateToolArgs('printful_catalog_import', {}), (e) => e.code === 'MISSING_REQUIRED_ARG');
+  assert.throws(() => validateToolArgs('printful_catalog_pull', {}), (e) => e.code === 'MISSING_REQUIRED_ARG' && e.field === 'product_ids');
+});
+
+// XLS-12921 / XLS-12772: the live engine takes a file handle and no longer requires snapshot_b64.
+test('XLS-12921: the baked catalog imports require no input, as the live engine (XLS-12772)', () => {
+  for (const name of CATALOG_IMPORTS) {
+    const { inputSchema } = TOOLS.find((t) => t.name === name);
+    assert.deepEqual(inputSchema.required || [], [], `${name}: required inputs`);
+    assert.ok(inputSchema.properties.file_handle, `${name}: takes file_handle`);
+    assert.doesNotThrow(() => validateToolArgs(name, { file_handle: 'h' }));
+  }
 });

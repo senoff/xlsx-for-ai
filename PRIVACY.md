@@ -10,7 +10,7 @@ This document covers how xlsx-for-ai handles your data. It is written for develo
 
 xlsx-for-ai is a thin npm client over a hosted API. When your agent calls a tool (e.g., `xlsx_read`), the client reads the file from disk, encodes it as base64, and sends it to the xlsx-for-ai API over HTTPS. Processing happens in memory on the server. The result is returned to your agent.
 
-This means: **workbook bytes leave your machine and travel to our server for every tool call.** Some are kept for up to 60 minutes, or up to 4 hours for an edit session (see [What happens to the file bytes](#what-happens-to-the-file-bytes)). If any workbook data leaving your machine is unacceptable for your threat model, xlsx-for-ai is not the right fit for those files.
+This means: **workbook bytes leave your machine and travel to our server for every tool call.** Your file is kept for 60 minutes after your last request on it, and never more than 24 hours after upload. An edit session is kept for 60 minutes after your last request on it, and never more than 24 hours after upload. See [What happens to the file bytes](#what-happens-to-the-file-bytes). If any workbook data leaving your machine is unacceptable for your threat model, xlsx-for-ai is not the right fit for those files.
 
 ---
 
@@ -34,11 +34,11 @@ We do not send or collect:
 
 ## What happens to the file bytes
 
-File bytes are processed in memory for the request.
+File bytes are processed in memory.
 
-**In one sentence:** A file is held until its upload handle or download link expires (60 minutes; an edit session up to 4 hours). No debugging copy is kept; logs and error reports carry no file contents; no training use.
+**In one sentence:** Your file is kept for 60 minutes after your last request on it, and never more than 24 hours after upload. An edit session is kept for 60 minutes after your last request on it, and never more than 24 hours after upload. No debugging copy is kept; logs and error reports carry no file contents; no training use.
 
-**Temporary copies:** a file uploaded through the one-time upload page is kept under a file handle, and a file a tool produces is kept so you can download it. Each is deleted after 60 minutes (an edit session can keep its workbook up to 4 hours), and a download link serves only the account that produced it. The request header `X-XFA-Privacy: strict` (CLI flag `--privacy=strict`, or environment variable `XFA_PRIVACY=strict`) turns off the download copy.
+**Temporary copies:** a file uploaded through the one-time upload page is kept under a file handle, and a file a tool produces is kept so you can download it. Your file is kept for 60 minutes after your last request on it, and never more than 24 hours after upload. An edit session is kept for 60 minutes after your last request on it, and never more than 24 hours after upload. A download link serves only the account that produced it. The request header `X-XFA-Privacy: strict` (CLI flag `--privacy=strict`, or environment variable `XFA_PRIVACY=strict`) turns off the download copy.
 
 **No capture.** Workbook capture (keeping a copy of a workbook from a failed request for debugging) is off for every account (since 2026-10-14). Error reports sent to our error tracker carry the error type and our own code's stack trace; the error message text is withheld.
 
@@ -99,7 +99,7 @@ Server-side audit logs (request metadata, not workbook content) are retained for
 
 ## Consent level
 
-Workbook capture is off for every account, whatever its consent level, so the level no longer affects capture. Setting it to `none` still matters for one thing: it is the same as sending `X-XFA-Privacy: strict` on every request, which turns off the 60-minute download copy:
+Workbook capture is off for every account, whatever its consent level, so the level no longer affects capture. Setting it to `none` still matters for one thing: it is the same as sending `X-XFA-Privacy: strict` on every request, which turns off the download copy:
 
 ```bash
 curl -X PATCH https://api.xlsx-for-ai.dev/api/v1/clients/me/consent \

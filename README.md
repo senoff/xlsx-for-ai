@@ -841,7 +841,7 @@ These workflows are the reason tool descriptions are FP&A-legible: when a develo
 
 ## Privacy
 
-Files are transmitted to `https://api.xlsx-for-ai.dev` over HTTPS and processed in memory. Files are not persisted beyond the duration of a single request. Sign-in is with a Google account; the address is used only to identify your account, and no password is stored.
+Files are transmitted to `https://api.xlsx-for-ai.dev` over HTTPS and processed in memory. Your file is kept for 60 minutes after your last request on it, and never more than 24 hours after upload. Sign-in is with a Google account; the address is used only to identify your account, and no password is stored.
 
 See [PRIVACY.md](PRIVACY.md) for the full data-handling policy.
 
@@ -925,7 +925,7 @@ xlsx-for-ai --disable-telemetry
 xlsx-for-ai --telemetry-status
 ```
 
-**Privacy modes** — workbook capture is off for every account (since 2026-10-14). `XFA_PRIVACY=strict` also turns off the 60-minute download copy of files a tool produces. See [PRIVACY.md](PRIVACY.md):
+**Privacy modes** — workbook capture is off for every account (since 2026-10-14). `XFA_PRIVACY=strict` also turns off the download copy of files a tool produces. Your file is kept for 60 minutes after your last request on it, and never more than 24 hours after upload. An edit session is kept for 60 minutes after your last request on it, and never more than 24 hours after upload. See [PRIVACY.md](PRIVACY.md):
 
 ```bash
 # Per-session flag (applies to all tool calls in the CLI invocation)
@@ -964,7 +964,7 @@ The config file at `~/.xlsx-for-ai/config.json` is extended in-place — existin
 
 ## Security
 
-See [SECURITY.md](SECURITY.md). All file content is transmitted to `https://api.xlsx-for-ai.dev` over HTTPS. Files are not retained beyond the duration of a single request.
+See [SECURITY.md](SECURITY.md). All file content is transmitted to `https://api.xlsx-for-ai.dev` over HTTPS. Your file is kept for 60 minutes after your last request on it, and never more than 24 hours after upload.
 
 <!-- ci-smoke-test: 2026-05-19 grace-review workflow -->
 <!-- retry: llm-review vendored -->
