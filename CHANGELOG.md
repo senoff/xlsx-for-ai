@@ -16,6 +16,7 @@ The 1.5.x line stays maintained on `main` — existing users keep working withou
 
 - The package and its docs now say how long a file is kept: 60 minutes after your last request on it, and never more than 24 hours after upload. The same holds for an edit session. Nothing about how the package works has changed (XLS-12921).
 - The tool list built into the package now includes the two newest catalog import tools, for Printful and Printify.
+- `importable_convert` in that list now takes a file link (`file_url`) and the other file inputs the service takes; only `entity` is required (XLS-12732).
 
 ## [4.5.0]
 
